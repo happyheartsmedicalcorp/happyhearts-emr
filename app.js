@@ -186,7 +186,7 @@ function demoMain(action, p) {
 function demoLab(action, p) {
   const k = 'hhemr-demo-reg'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], files: {} }; } catch (e) { R = { n: 200, list: [], files: {} }; }
   const put = () => localStorage.setItem(k, JSON.stringify(R));
-  if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Pending', pending: ['CBC'], results: [] }));
+  if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Partial', pending: ['CBC'], results: [], imaging: [{ id: 'im1', exam: 'Whole Abdomen Ultrasound', by: 'DEMO RADIOLOGIST, MD', findings: 'Liver: Normal in size.\nGallbladder: No stones.', impression: '1. Normal whole abdomen ultrasound.' }] }));
   if (action === 'emr_storage') return { used: 2.3 * 1073741824, limit: 15 * 1073741824, emr: 0.12 * 1073741824 };
   if (action === 'emr_scan_upload') { const id = 'f' + Date.now(); try { R.files[id] = { mime: p.mime, b64: p.b64 }; put(); } catch (e) {} return { fileId: id }; }
   if (action === 'emr_scan_get') { const f = R.files[p.fileId]; if (!f) throw new Error('File not found'); return { name: 'scan', mime: f.mime, b64: f.b64 }; }
@@ -669,6 +669,8 @@ function labResHtml() {
   if (!R.list.length) return '<div class="empty">No lab requests sent from this EMR yet.</div>';
   return R.list.map(x => `<div class="hist"><b>${esc(fdate(x.date))}</b> · <span class="chip${x.status === 'Released' ? ' ok' : ' warn'}">${esc(x.status)}</span>${x.pending && x.pending.length ? ` <small class="mute">pending: ${esc(x.pending.join(', '))}</small>` : ''}
     ${(x.results || []).map(g => `<div style="margin-top:6px"><b>${esc(g.name)}</b><table class="tbl" style="font-size:13px">${g.rows.map(r => `<tr><td>${esc(r.n)}</td><td style="text-align:right;${r.flag ? 'color:var(--red);font-weight:700' : ''}">${esc(r.v)} ${esc(r.u || '')}${r.flag ? ' ' + r.flag : ''}${r.cv ? ` <span class="mute">(${esc(r.cv)} ${esc(r.cu || '')})</span>` : ''}</td><td class="mute">${esc(r.ref || '')}</td></tr>`).join('')}</table></div>`).join('')}
+    ${(x.imaging || []).map(m => `<div style="margin-top:8px"><b>${esc(m.exam)}</b>${m.by ? ` <small class="mute">· ${esc(m.by)}</small>` : ''}${m.findings ? `<div class="mute" style="font-size:12px;margin-top:4px">FINDINGS</div><pre class="typedres">${esc(m.findings)}</pre><div class="mute" style="font-size:12px">IMPRESSION</div><pre class="typedres">${esc(m.impression)}</pre>` : '<div class="mute" style="font-size:13px">Radiologist\'s PDF report</div>'}
+      <button class="btn sm" data-act="lab-pdf" data-ref="${esc(x.ref)}" data-img="${esc(m.id)}" style="margin-top:4px">Open report</button></div>`).join('')}
     ${x.hasPdf ? `<button class="btn sm" data-act="lab-pdf" data-ref="${esc(x.ref)}" style="margin-top:6px">Open PDF result</button>` : ''}</div>`).join('');
 }
 P.mc = n => { const m = n.mc || {}, f = m.fit || {}, ckb = (k, l) => `<label class="ck"><input type="checkbox" data-mcck="${k}"${f[k] ? ' checked' : ''}> ${l}</label>`;
@@ -1286,7 +1288,7 @@ document.addEventListener('click', e => {
     case 'lab-results': loadLabResults(); break;
     case 'lab-add': { if (!n) break; const nm = t.dataset.name; n.labs = n.labs || []; if (!n.labs.includes(nm)) n.labs.push(nm); touch(); render(); setTimeout(() => { const x = $('#labQ'); if (x) x.focus(); }, 30); break; }
     case 'lab-rm': { if (!n) break; n.labs = (n.labs || []).filter(x => x !== t.dataset.name); touch(); render(); break; }
-    case 'lab-pdf': lab('emr_pdf', { ref: t.dataset.ref }).then(r => { const u = URL.createObjectURL(b64Blob(r.b64, 'application/pdf')); window.open(u, '_blank'); }).catch(fail); break;
+    case 'lab-pdf': lab('emr_pdf', { ref: t.dataset.ref, img: t.dataset.img || '' }).then(r => { const u = URL.createObjectURL(b64Blob(r.b64, 'application/pdf')); window.open(u, '_blank'); }).catch(fail); break;
     case 'mc-relink': n.mc.dx = null; touch(); render(); break;
     case 'ape-allnormal': n.ape = n.ape || {}; APE_SYS.forEach(([k]) => { setP(n.ape, 'sys.' + k + '.s', 'N'); }); touch(); render(); break;
     case 'ape-assess': n.ape = n.ape || {}; n.ape.assess = n.a || ''; touch(); render(); break;
