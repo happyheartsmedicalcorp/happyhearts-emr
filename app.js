@@ -1,7 +1,7 @@
 /* HappyHearts Clinic EMR — live version (GitHub Pages + Firebase). Practice mode: add ?demo to the address. */
 import { FIREBASE, LAB_URL } from './config.js';
 const DEMO = new URLSearchParams(location.search).has('demo');
-const { makeDB } = await import(DEMO ? './data-local.js' : './data-firebase.js');
+const { makeDB } = await import(DEMO ? './data-local.js?v=11' : './data-firebase.js?v=11');
 const db = makeDB(FIREBASE);
 if (DEMO) document.getElementById('demoBar').hidden = false;
 
@@ -34,7 +34,7 @@ const APE_CLASS = [['A', 'Physically fit to work at the time of examination'], [
 const getP = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
 const setP = (o, p, v) => { const ks = p.split('.'), last = ks.pop(); let x = o; ks.forEach(k => { if (x[k] == null || typeof x[k] !== 'object') x[k] = {}; x = x[k]; }); x[last] = v; };
 const bmiOf = vt => { const w = parseFloat((vt || {}).wt), h = parseFloat((vt || {}).ht) / 100; return w && h ? (w / (h * h)).toFixed(1) : ''; };
-const VIT = [['bp', 'BP', '120/80'], ['hr', 'HR', 'bpm'], ['rr', 'RR', '/min'], ['temp', 'Temp', '°C'], ['spo2', 'O₂ sat', '%'], ['wt', 'Weight', 'kg (optional)']];
+const VIT = [['bp', 'BP', '120/80'], ['hr', 'HR', 'bpm'], ['rr', 'RR', '/min'], ['temp', 'Temp', '°C'], ['spo2', 'O₂ sat', '%'], ['wt', 'Weight', 'kg (optional)'], ['ht', 'Height', 'cm (optional)']];
 const LOGO = 'logo.png';
 
 /* ---------------- helpers ---------------- */
@@ -56,6 +56,7 @@ function errText(e) {
   const c = (e && (e.code || e.message)) || String(e);
   if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Wrong email or password.';
   if (/email-already-in-use/.test(c)) return 'That email already has an account.';
+  if (/too-many-requests/.test(c)) return 'Too many wrong tries. Wait a few minutes, then try again.';
   if (/weak-password/.test(c)) return 'Password must be at least 6 characters.';
   if (/permission-denied|insufficient permissions/i.test(c)) return 'Your account is not allowed to do that.';
   if (/BAD_ACTION/.test(c)) return 'HappyHearts Lab did not understand the request. Check the Lab web app address in Staff & clinic, and that the Lab was deployed as a New version after the update.';
@@ -70,6 +71,22 @@ const baseName = d => String((d && d.name) || '').split(',')[0].replace(/^\s*dra
 /* titles printed after the name on the prescription only, e.g. 'MD, FPCP'. Older profiles kept them inside the name. */
 const titlesOf = d => d ? (d.titles != null && String(d.titles).trim() !== '' ? String(d.titles).trim() : String(d.name || '').split(',').slice(1).join(',').trim()) : '';
 const dname = d => d ? 'Dr. ' + baseName(d) : '';
+const firstName = d => (baseName(d).split(/\s+/).find(w => w && !/^(ma|mª|dr|dra|mr|ms|mrs)\.?$/i.test(w)) || '').replace(/\.$/, '');
+/* login with name + 6-digit PIN: the PIN is the Firebase password of a hidden login address */
+const PIN_RE = /^\d{6}$/;
+function weakPin(p) {
+  if (!PIN_RE.test(p)) return 'The PIN must be exactly 6 numbers.';
+  const d = [...p].map(Number), st = d[1] - d[0];
+  if (new Set(d).size <= 2) return 'Too easy to guess. Use at least 3 different numbers.';
+  if (Math.abs(st) === 1 && d.every((x, i) => !i || x - d[i - 1] === st)) return 'Too easy to guess (like 123456). Choose another PIN.';
+  if (p.slice(0, 3) === p.slice(3)) return 'Too easy to guess (like 123123). Choose another PIN.';
+  return '';
+}
+const hiddenEmail = () => 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36) + '@staff.happyhearts-emr.app';
+const loginName = x => x.role === 'doctor' ? dname(x) : baseName(x);
+/* the public list of names for the login screen */
+function syncLogin(x) { if (!x || x.noLogin || !x.email || x.mergedTo) return Promise.resolve(); return db.set('logins', x.id, { name: loginName(x), role: x.role, email: x.email, active: !!x.active }); }
+const greet = d => { const h = new Date().getHours(), f = firstName(d); return (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (f ? ', ' + f : ''); };
 const short = d => d ? 'Dr. ' + baseName(d).split(/\s+/).slice(-1)[0] : '';
 const vmini = vt => { vt = vt || {}; return VIT.filter(([k]) => vt[k]).map(([k, l]) => l + ' ' + esc(vt[k])).join(' · ') || 'No vitals yet'; };
 
@@ -100,7 +117,7 @@ function demoLab(action, p) {
   if (action === 'emr_main_packages') return [{ name: 'Chem 5 Package', group: 'Packages', notes: 'FBS, BUN, Creatinine, Uric acid, Cholesterol' }, { name: 'Chem 10 Package', group: 'Packages', notes: 'Chem 5 + Triglycerides, HDL, LDL, SGPT, SGOT' }, { name: 'Executive Package', group: 'Packages', notes: 'CBC, Urinalysis, Chem 10' }];
   if (action === 'emr_patient_find') { const q = nkey(p.q); return R.list.filter(x => p.no ? x.no === p.no : q && nkey(x.name).includes(q)); }
   if (action === 'emr_patient_add') { let x = R.list.find(y => nkey(y.name) === nkey(p.name) && y.birthday === p.bday); if (!x) { x = { no: 'H26-' + (++R.n), name: p.name, birthday: p.bday, sex: p.sex, contact: p.contact || '' }; R.list.push(x); put(); } return x; }
-  if (action === 'emr_main_today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }];
+  if (action === 'emr_main_today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', vitals: { bp: '130/85', hr: '88', temp: '36.8', wt: '62' }, items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }, { ref: 'V-DEMO-2', no: '', name: 'REYES, CARLO', sex: 'M', birthday: '1979-11-02', consultNo: 'C26-0013', at: '10:45', vitals: { bp: '120/80' }, items: [{ type: 'Consult', item: 'Consultation – Pedia', doctor: 'Pamela Grace S. Sucaldito-Purugganan, MD' }] }];
   if (action === 'emr_request') return { ref: p.ref, pno: p.patient.pno, status: 'Pending' };
   if (action === 'emr_cancel') return { ref: p.ref, cancelled: true };
   if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Pending', pending: ['CBC'], results: [] }));
@@ -130,18 +147,23 @@ async function mainSync() {
         await addFromMain(r, x.d, x.items);
       }
     }
-    S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref)); S.mainAt = hm();
+    S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref)); S.mainAt = hm(); S.mainErr = '';
     if (S.view === 'today') { const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }
   } catch (e) { S.mainErr = errText(e); console.warn('Main sync', e); }
   mainBusy = false;
 }
 async function addFromMain(r, d, items) {
-  const vid = ('m_' + r.ref + '_' + d.id).replace(/[^A-Za-z0-9_-]/g, '');
-  if (S.today.some(v => v.id === vid) || await db.get('visits', vid).catch(() => null)) return;
+  const vid = ('m_' + r.ref + '_' + d.id).replace(/[^A-Za-z0-9_-]/g, ''), mv = r.vitals || {}, hasMv = Object.keys(mv).length > 0;
+  const ex = S.today.find(v => v.id === vid) || await db.get('visits', vid).catch(() => null);
+  if (ex) {   /* vitals typed or changed at reception after the patient came over: follow Main, unless someone changed them here */
+    const here = ex.vitals || {}, fromMain = ex.vitalsSrc === 'main' || !Object.keys(here).length;
+    if (hasMv && fromMain && JSON.stringify(here) !== JSON.stringify(mv)) db.set('visits', vid, { vitals: mv, vitalsSrc: 'main' }).catch(() => {});
+    return;
+  }
   let p = r.no ? (await db.find('patients', [['no', '==', r.no]], 1).catch(() => []))[0] : null;
   if (!p) p = await fromMain({ no: r.no, name: r.name, sex: r.sex, birthday: r.birthday });
   if (S.today.some(v => v.pid === p.id && v.doctorId === d.id)) { const v0 = S.today.find(v => v.pid === p.id && v.doctorId === d.id); if (!v0.mainRef) db.set('visits', v0.id, { mainRef: r.ref }).catch(() => {}); return; }
-  await db.set('visits', vid, { ...visitSnap(p), doctorId: d.id, clinicId: S.clinicId, date: today(), time: r.at || hm(), status: 'waiting', vitals: {}, own: !!d.ownEmr, by: 'HappyHearts Main', from: 'main', mainRef: r.ref, mainNo: r.consultNo || r.procNo || '', mainItems: items.join(', '), created: stamp() }, false);
+  await db.set('visits', vid, { ...visitSnap(p), doctorId: d.id, clinicId: S.clinicId, date: today(), time: r.at || hm(), status: 'waiting', vitals: mv, vitalsSrc: hasMv ? 'main' : '', own: !!d.ownEmr, by: 'HappyHearts Main', from: 'main', mainRef: r.ref, mainNo: r.consultNo || r.procNo || '', mainItems: items.join(', '), created: stamp() }, false);
   toast(pname(p) + ' added from HappyHearts Main to ' + short(d) + '’s list');
 }
 const mainPendHtml = () => { const L = S.mainPend || []; return `<div id="mainPend">${L.length ? `<div class="card mpend"><h2>From HappyHearts Main: choose the doctor</h2><p class="mute" style="margin-top:0">These were encoded in Main today, but the doctor's name there did not match a doctor here.</p>${L.map((x, i) => `<div class="row"><div class="who"><b>${esc(x.r.name)}</b><small class="mute">${esc(x.r.no)} · ${esc(x.items.join(', '))} · Main says: ${esc(x.doctor || 'no doctor')}</small></div><div class="acts"><select data-mpdoc="${i}" aria-label="Doctor">${docsHere().map(d => `<option value="${d.id}">${esc(dname(d))}</option>`).join('')}</select><button class="btn sm pri" data-act="mp-add" data-i="${i}">Add</button></div></div>`).join('')}</div>` : ''}</div>`; };
@@ -272,38 +294,58 @@ const after = () => { document.querySelectorAll('.sheet.ape').forEach(fitApe); d
 
 /* ---------------- login / first-time setup ---------------- */
 function showShell(on) { $('#top').hidden = !on; $('#nav').hidden = !on; document.body.classList.toggle('app-on', !!on); }
-function viewLogin(msg) {
+function viewLogin(msg, emailMode) {
   showShell(false);
-  app.innerHTML = `<div class="card login"><img src="${LOGO}" alt="HappyHearts"><h1 style="text-align:center;margin-bottom:14px">Clinic EMR</h1>
-  <form id="fLogin" class="one"><label class="f">Email<input id="lEmail" type="email" autocomplete="username" required></label>
-  <label class="f">Password<input id="lPw" type="password" autocomplete="current-password" required></label>
-  <div id="lErr" class="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</div>
-  <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
-  <div class="acts" style="justify-content:space-between;margin-top:12px"><button class="btn ghost sm" data-act="forgot">Forgot password</button><button class="btn ghost sm" data-act="setup">First-time clinic setup</button></div></div>`;
+  app.innerHTML = `<div class="card login"><img src="${LOGO}" alt="HappyHearts"><h1 style="text-align:center;margin-bottom:14px">Clinic EMR</h1><div id="lBody"><div class="boot" style="min-height:120px">Loading…</div></div></div>`;
+  const done = (list) => {
+    const b = $('#lBody'); if (!b) return;
+    const L = (list || []).filter(x => x.active && x.email).sort((a, b2) => (a.role === 'doctor' ? 0 : 1) - (b2.role === 'doctor' ? 0 : 1) || a.name.localeCompare(b2.name));
+    let last = ''; try { last = localStorage.getItem('hhLastLogin') || ''; } catch (e) { }
+    const err = `<div id="lErr" class="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</div>`;
+    if (emailMode || !L.length) {
+      b.innerHTML = `<form id="fLogin" class="one" data-mode="email"><label class="f">Email<input id="lEmail" type="email" autocomplete="username"></label>
+      <label class="f">Password or PIN<input id="lPw" type="password" autocomplete="current-password"></label>${err}
+      <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
+      <div class="acts" style="justify-content:space-between;margin-top:12px">${L.length ? '<button class="btn ghost sm" data-act="tologin">Log in with name + PIN</button>' : ''}<button class="btn ghost sm" data-act="forgot">Forgot password</button>${L.length ? '' : '<button class="btn ghost sm" data-act="setup">First-time clinic setup</button>'}</div>`;
+      return;
+    }
+    b.innerHTML = `<form id="fLogin" class="one" data-mode="pin"><label class="f">Your name<select id="lWho">${L.map(x => `<option value="${esc(x.id)}" data-em="${esc(x.email)}"${x.id === last ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    <label class="f">6-digit PIN<input id="lPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" style="font-size:22px;letter-spacing:8px;text-align:center"></label>${err}
+    <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
+    <p class="mute" style="font-size:13px;text-align:center;margin:12px 0 0">Forgot your PIN? Ask the clinic admin to set a new one.</p>
+    <div class="acts" style="justify-content:center;margin-top:6px"><button class="btn ghost sm" data-act="email-login">Log in with email instead</button></div>`;
+    setTimeout(() => { const x = $('#lPin'); if (x) x.focus(); }, 50);
+  };
+  db.find('logins', []).then(done).catch(() => done([]));
 }
 function viewSetup() {
   showShell(false);
   app.innerHTML = `<div class="card login" style="max-width:560px"><h2>First-time clinic setup</h2><p class="mute">Do this once. This account becomes the <b>admin</b>, who adds the other doctors and secretaries.</p>
   <form id="fSetup" class="one"><label class="f">Your name (add MD, FPCP… later in My Rx)<input id="sName" required placeholder="e.g. Jaxel C. Gilera"></label>
   <label class="f">You are a<select id="sRole"><option value="doctor">Doctor</option><option value="secretary">Secretary / staff</option></select></label>
-  <label class="f">Email<input id="sEmail" type="email" required></label><label class="f">Password (at least 8 characters)<input id="sPw" type="password" minlength="8" required></label>
+  <label class="f">Choose a 6-digit PIN<input id="sPw" type="password" inputmode="numeric" maxlength="6" required></label><label class="f">Type the PIN again<input id="sPw2" type="password" inputmode="numeric" maxlength="6" required></label>
+  <small class="mute">Tip: add a second admin later in Staff &amp; clinic, so someone can reset your PIN if you forget it.</small>
   <div id="sErr" class="alert" hidden></div><button type="button" class="btn pri" data-act="do-setup" style="justify-content:center">Create clinic and admin account</button></form>
   <button class="btn ghost sm" data-act="tologin" style="margin-top:10px">Back to log in</button></div>`;
 }
 async function doSetup() {
   /* read the form first: logging in replaces the screen */
-  const f = { name: $('#sName').value.trim(), role: $('#sRole').value, email: $('#sEmail').value.trim(), pw: $('#sPw').value };
-  const g = k => f[{ sName: 'name', sEmail: 'email' }[k]];
+  const f = { name: $('#sName').value.trim(), role: $('#sRole').value, email: hiddenEmail(), pw: $('#sPw').value.trim(), pw2: $('#sPw2').value.trim() };
+  const g = k => f[{ sName: 'name' }[k]];
   const showErr = m => { const err = $('#sErr'); if (err) { err.hidden = false; err.textContent = m; } else toast(m); };
-  if (!f.name || !/^\S+@\S+\.\S+$/.test(f.email)) return showErr('Type your name and a valid email.');
-  if (f.pw.length < 8) return showErr('Password must be at least 8 characters.');
+  if (!f.name) return showErr('Type your name.');
+  const wk = weakPin(f.pw); if (wk) return showErr(wk);
+  if (f.pw !== f.pw2) return showErr('The two PINs are not the same.');
   try {
     const { uid } = await db.signUp(f.email, f.pw);
     const own = await db.get('config', 'owner').catch(() => null);
     if (own && own.uid !== uid) { await db.signOut(); throw new Error('This clinic is already set up. Ask the admin to make your account.'); }
     await db.set('config', 'owner', { uid, at: stamp() }, false);
     await db.set('clinics', 'c1', { name: 'HappyHearts Medical and Diagnostics Center', addr: 'National Highway, Brgy. Ibabao, Cuenca, Batangas', phone: '0910-692-1331' });
-    await db.set('staff', uid, { name: g('sName'), email: g('sEmail'), role: f.role, admin: true, active: true, clinics: ['c1'], spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp() }, false);
+    const me0 = { name: g('sName'), titles: '', email: f.email, role: f.role, admin: true, active: true, clinics: ['c1'], spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp() };
+    await db.set('staff', uid, me0, false);
+    await db.set('pins', uid, { pin: f.pw, at: stamp() }, false); await syncLogin({ id: uid, ...me0 });
+    try { localStorage.setItem('hhLastLogin', uid); } catch (e) { }
     toast('Clinic set up. Welcome!');
   } catch (e) { showErr(errText(e)); }
 }
@@ -322,6 +364,7 @@ db.onUser(u => {
 });
 function boot() {
   S.booted = true;
+  if (isAdmin() && !DEMO) setTimeout(() => db.find('logins', []).then(have => { const h = new Set(have.map(x => x.id)); S.staff.filter(x => !h.has(x.id)).forEach(x => syncLogin(x).catch(() => {})); }).catch(() => {}), 4000);
   sub('staff', db.watch('staff', [], l => { S.staff = l; if (S.booted) { renderTop(); if (['today', 'admin'].includes(S.view)) render(); } }, fail));
   sub('clinics', db.watch('clinics', [], l => { S.clinics = l.sort((a, b) => a.id.localeCompare(b.id)); if (!S.clinicId || !myClinics().some(c => c.id === S.clinicId)) { S.clinicId = (myClinics()[0] || {}).id || ''; watchClinic(); } renderTop(); }, fail));
   sub('links', db.watchDoc('config', 'links', d => { S.links = d || {}; resolvePending(); }, () => {}));
@@ -360,7 +403,7 @@ function renderTop() {
   if (DEMO) {
     $('#bOut').style.display = isDoc() ? '' : 'none';
     $('#who').innerHTML = isDoc() ? `<span class="whoname">${nm}</span>` : `<span class="whoname">Secretary</span><button class="btn sm pri" data-act="doc-login">Doctor login</button>`;
-  } else $('#who').innerHTML = `<span class="whoname">${nm}${isAdmin() ? ' · admin' : ''}</span>`;
+  } else { $('#who').innerHTML = `<span class="whoname">${nm}${isAdmin() ? ' · admin' : ''}</span>`; $('#bOut').style.display = S.me.role === 'secretary' && !isAdmin() ? 'none' : ''; }
   const n = S.qNew.length;
   const tabs = isDoc() ? [['today', 'Today'], ['patients', 'Patients'], ['rxset', 'My Rx & e-signature']] : [['today', 'Today'], ['queue', 'Print queue', n], ['patients', 'Patients']];
   if (isAdmin()) tabs.push(['admin', 'Staff & clinic']);
@@ -370,16 +413,16 @@ function renderTop() {
 }
 /* practice mode: secretary works without logging in; each doctor logs in with a password */
 function docLoginForm(msg) {
-  const docs = S.staff.filter(x => x.role === 'doctor' && x.active).sort((a, b) => a.name.localeCompare(b.name));
-  return `<h2>Doctor login</h2><p class="mute" style="margin-top:4px">Practice password for every doctor: <b>demo1234</b></p>
+  const docs = S.staff.filter(x => x.role === 'doctor' && x.active && !x.noLogin).sort((a, b) => a.name.localeCompare(b.name));
+  return `<h2>Doctor login</h2><p class="mute" style="margin-top:4px">Practice PIN for every doctor: <b>135790</b></p>
   <form id="fDoc" class="one" style="margin-top:12px"><label class="f">Doctor<select id="dlEmail">${docs.map(d => `<option value="${esc(d.email)}">${esc(dname(d))}${d.admin ? ' (admin)' : ''}</option>`).join('')}</select></label>
-  <label class="f">Password<input id="dlPw" type="password" autocomplete="current-password"></label>
+  <label class="f">6-digit PIN<input id="dlPw" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
   <div id="dlErr" class="alert"${msg ? '' : ' hidden'}>${esc(msg || '')}</div>
   <div class="acts"><button type="button" class="btn pri" data-act="doc-login-go">Log in</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`;
 }
 function docLoginGo() {
   const em = $('#dlEmail').value, pw = $('#dlPw').value;
-  if (!pw) { const e = $('#dlErr'); e.hidden = false; e.textContent = 'Type the password.'; return; }
+  if (!pw) { const e = $('#dlErr'); e.hidden = false; e.textContent = 'Type the PIN.'; return; }
   db.signIn(em, pw).then(() => { closeModal(); S.view = 'today'; }).catch(x => { const e = $('#dlErr'); if (e) { e.hidden = false; e.textContent = errText(x); } });
 }
 function render() { if (!S.me) return; renderTop(); app.innerHTML = (V[S.view] || V.today)(); after(); }
@@ -397,22 +440,25 @@ V.today = () => {
   if (isDoc()) {
     const acts = v => v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button><button class="btn sm" data-act="open" data-vid="${v.id}">Use this EMR</button>` : `<button class="btn sm${v.status === 'done' ? '' : ' pri'}" data-act="open" data-vid="${v.id}">${v.status === 'done' ? 'View' : v.status === 'in' ? 'Continue' : 'Start consult'}</button>`;
     const order = L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.time || '').localeCompare(b.time || ''));
-    return `<div class="head"><div><h1>Good day, ${esc(short(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div></div>
+    return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div></div>
     <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'In consult', 'inc')}${stat(cnt('done'), 'Done', 'done')}</div>
-    <div class="card"><h2>Your patients today</h2>${order.map(v => pRow(v, acts(v))).join('') || '<div class="empty">No patients yet. They appear here as soon as the secretary adds them with their vitals.</div>'}
+    <div class="card"><h2>Your patients today</h2>${order.map(v => pRow(v, acts(v))).join('') || '<div class="empty">No patients yet. They appear here as soon as reception encodes them in HappyHearts Main.</div>'}
     ${S.earlier.length ? '<div class="sec">UNFINISHED FROM EARLIER DAYS</div>' + S.earlier.map(v => pRow(v, acts(v))).join('') : ''}</div>`;
   }
   const docs = docsHere(), sp = S.sel, n = S.qNew.length, df = docs.some(d => d.id === S.df) ? S.df : '';
   const list = L.filter(v => !df || v.doctorId === df).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.time || '').localeCompare(b.time || ''));
   const acts = v => `${v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button>` : ''}<button class="btn sm" data-act="vitals" data-vid="${v.id}">Vitals</button>${v.status === 'waiting' ? `<button class="btn sm ghost" data-act="remove" data-vid="${v.id}">Remove</button>` : ''}`;
   const pill = (id, l, k) => `<button class="${df === id ? 'on' : ''}" data-act="df" data-d="${id}">${l} <span>${k}</span></button>`;
-  return `<div class="head"><div><h1>Today at the clinic</h1><div class="mute">${fdate(t)}</div></div><button class="btn pri" data-act="go-add">+ Add patient for today</button></div>
+  const ao = !!S.addOpen;
+  return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">Today at the clinic · ${fdate(t)}</div></div><div class="acts"><button class="btn" data-act="main-now" title="Patients encoded at reception appear by themselves every minute">↻ Get from Main${S.mainAt ? ` <small class="mute" style="font-weight:400">· ${esc(S.mainAt)}</small>` : ''}</button></div></div>
+  ${S.mainErr ? `<div class="alert" style="margin-bottom:12px">HappyHearts Main: ${esc(S.mainErr)}</div>` : ''}
   ${mainPendHtml()}
   <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'With doctor', 'inc')}${stat(cnt('done'), 'Done', 'done')}${stat(n, 'To print', n ? 'print' : '', 'data-view="queue"')}</div>
-  <div class="grid2 listfirst"><div class="card"><div class="head" style="margin:0 0 6px"><h2>Patients today</h2><small class="mute">${L.length} total</small></div>
+  <div class="${ao ? 'grid2 listfirst' : ''}"><div class="card"><div class="head" style="margin:0 0 6px"><h2>Patients today</h2><small class="mute">${L.length} total</small></div>
   <div class="vt dfil">${pill('', 'All', L.length)}${docs.map(d => pill(d.id, esc(short(d)), L.filter(v => v.doctorId === d.id).length)).join('')}</div>
-  ${list.map(v => pRow(v, acts(v), !df)).join('') || `<div class="empty">${docs.length ? 'No patients yet. Add them on the right (below on a phone).' : 'No doctors added yet (Staff &amp; settings).'}</div>`}</div>
-  <div class="card sticky addcard" id="addCard"><h2>Add patient for today</h2>
+  ${list.map(v => pRow(v, acts(v), !df)).join('') || `<div class="empty">${docs.length ? 'No patients yet. Patients encoded at reception (HappyHearts Main) appear here by themselves.' : 'No doctors added yet (Staff &amp; clinic).'}</div>`}
+  ${ao ? '' : '<div style="margin-top:12px"><button class="btn ghost sm" data-act="add-open">Not in Main? Add manually</button></div>'}</div>
+  ${ao ? `<div class="card sticky addcard" id="addCard"><div class="head" style="margin:0 0 6px"><h2>Add manually</h2><button class="btn ghost sm" data-act="add-close">Close</button></div><p class="mute" style="margin-top:0;font-size:13px">Only when the patient was not encoded at reception, or HappyHearts Main is down.</p>
   <div class="step${sp ? ' done' : ' cur'}"><div class="sth"><span class="stn">${sp ? '✓' : '1'}</span><b>Find the patient</b></div>
   ${sp ? `<div class="picked"><div class="who"><b>${esc(pname(sp))}</b><small>${sp.no ? esc(sp.no) : 'number pending'} · ${age(sp.bday)} / ${esc(sp.sex)}${sp.allergies ? ' · <span style="color:var(--red)">Allergy: ' + esc(sp.allergies) + '</span>' : ''}</small></div><button class="btn sm" data-act="unsel">Change</button></div>`
     : `<div class="findrow"><input id="wq" placeholder="Type surname or H26 number" value="${esc(S.q)}" autocomplete="off" aria-label="Search patient"><button class="btn" data-act="newpt">+ New</button></div><div id="wres"><div class="hint">Returning patient: type the surname, then click <b>Select</b>. First time here: click <b>+ New</b>.</div></div>`}</div>
@@ -421,7 +467,7 @@ V.today = () => {
   <label class="ck" style="margin-top:8px"><input type="checkbox" id="ciOwn"${(S.ci.own != null ? S.ci.own : (staffById(S.ci.doc) || docs[0] || {}).ownEmr) ? ' checked' : ''}> Doctor records this visit in their own EMR</label></div>
   <div class="step${sp ? ' ready' : ' wait'}"><div class="sth"><span class="stn">3</span><b>Vital signs</b><small class="mute">optional, can be added later</small></div>
   <div class="vit">${VIT.map(([k, l, ph]) => `<label class="f">${l}<input id="ci_${k}" data-ci="${k}" value="${esc((S.ci.v || {})[k])}" placeholder="${ph}" inputmode="decimal"></label>`).join('')}</div></div>
-  <button class="btn pri addbtn" data-act="add-today"${sp ? '' : ' disabled'}><span id="addLbl">${sp ? 'Add to ' + esc(short(staffById(S.ci.doc || df) || docs[0])) + '’s list' : 'Find the patient first (step 1)'}</span></button></div></div>`;
+  <button class="btn pri addbtn" data-act="add-today"${sp ? '' : ' disabled'}><span id="addLbl">${sp ? 'Add to ' + esc(short(staffById(S.ci.doc || df) || docs[0])) + '’s list' : 'Find the patient first (step 1)'}</span></button></div>` : ''}</div>`;
 };
 
 /* patient search: this EMR's patients + HappyHearts Main's patient list (through the lab link) */
@@ -603,7 +649,7 @@ V.rxset = () => {
   <div class="sigbox">${d.sig ? `<img src="${d.sig}" alt="Your signature">` : '<span class="mute">No signature yet. Papers print with a blank line for signing by hand.</span>'}</div>
   <div class="acts" style="margin-top:10px"><label class="btn pri">Upload photo of signature<input type="file" id="sigfile" accept="image/*" hidden></label><button class="btn" data-act="sig-draw">Sign on screen</button>${d.sig ? '<button class="btn ghost" data-act="sig-clear">Remove</button>' : ''}</div>
   <small class="mute">Photo: sign with a black or blue pen on plain white paper. The white background is removed automatically. On a tablet or phone, <b>Sign on screen</b> with your finger or stylus.</small></div>
-  ${DEMO ? '' : '<div class="card"><h2>Password</h2><button class="btn sm" data-act="mypw">Send me a password-reset email</button></div>'}</div>
+  <div class="card"><h2>My PIN</h2><p class="mute" style="margin-top:0">You log in with your name and a 6-digit PIN.</p><button class="btn sm" data-act="mypin">Change my PIN</button></div></div>
   <div class="sticky"><div class="card"><h2>Live preview</h2><div class="prev" id="livePrev" data-demo="1">${sheetHtml(sheetData('rx', demo, dv), 'A5')}</div><small class="mute">Sample patient shown.</small></div></div></div>`;
 };
 /* signature image: make the paper transparent, keep the ink, trim the empty edges */
@@ -765,14 +811,17 @@ async function exportCsv() {
   if (m) m.innerHTML = `<div class="okn">Two files downloaded: patients (${pts.length - 1}) and visits (${vs.length - 1}). Open them in Excel or Google Sheets.</div>`;
 }
 V.admin = () => {
-  const st = S.staff.slice().sort((a, b) => (a.role + a.name).localeCompare(b.role + b.name));
+  const st = S.staff.filter(x => !x.mergedTo).sort((a, b) => (a.role + a.name).localeCompare(b.role + b.name));
+  if (!S.pinsAt || Date.now() - S.pinsAt > 30000) { S.pinsAt = Date.now(); db.find('pins', []).then(l => { S.pins = {}; l.forEach(x => { S.pins[x.id] = x; }); if (S.view === 'admin') render(); }).catch(() => {}); }
+  const P = S.pins || {};
   return `<div class="head"><div><h1>Staff &amp; clinic</h1><div class="mute">Admin only</div></div></div>
-  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><input data-staff="${s.id}" data-k="name" value="${esc(baseName(s))}" aria-label="Name of ${esc(baseName(s))}" style="min-width:200px">${s.role === 'doctor' ? `<input data-staff="${s.id}" data-k="titles" value="${esc(titlesOf(s))}" placeholder="Titles on Rx &amp; med cert, e.g. MD, FPCP" aria-label="Titles of ${esc(baseName(s))}" style="margin-top:4px">` : ''}<small class="mute">${esc(s.email || '')}</small></td>
+  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><input data-staff="${s.id}" data-k="name" value="${esc(baseName(s))}" aria-label="Name of ${esc(baseName(s))}" style="min-width:200px">${s.role === 'doctor' ? `<input data-staff="${s.id}" data-k="titles" value="${esc(titlesOf(s))}" placeholder="Titles on Rx &amp; med cert, e.g. MD, FPCP" aria-label="Titles of ${esc(baseName(s))}" style="margin-top:4px">` : ''}<small class="mute">${esc(s.email || '')}</small></td>
     <td data-l="Role"><select data-staff="${s.id}" data-k="role" style="width:auto"><option value="doctor"${s.role === 'doctor' ? ' selected' : ''}>Doctor</option><option value="secretary"${s.role !== 'doctor' ? ' selected' : ''}>Secretary</option></select></td>
+    <td data-l="Login">${s.noLogin ? `<span class="chip">No login · own EMR</span><br><button class="btn sm" data-act="give-login" data-sid="${s.id}" style="margin-top:4px">Give EMR login</button>` : `<span class="chip ${P[s.id] ? 'ok' : ''}">${P[s.id] ? 'PIN set' : 'Email / password'}</span><br><button class="btn sm" data-act="set-pin" data-sid="${s.id}" style="margin-top:4px">${s.id === S.me.id ? 'Change my PIN' : 'Set new PIN'}</button>`}</td>
     <td data-l="E-signature">${s.role === 'doctor' ? `<div class="acts">${s.sig ? `<img class="sigthumb" src="${s.sig}" alt="Signature of ${esc(s.name)}">` : '<span class="mute" style="font-size:13px">None</span>'}<label class="btn sm">Upload<input type="file" data-sigfor="${s.id}" accept="image/*" hidden></label></div>` : '<span class="mute">–</span>'}</td>
     <td data-l="Options">${s.role === 'doctor' ? `<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="ownEmr"${s.ownEmr ? ' checked' : ''}> Uses own EMR</label>` : ''}<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="admin"${s.admin ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Admin</label></td>
     <td><label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="active"${s.active ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Active</label></td></tr>`).join('')}</tbody></table>
-  <div class="sec">ADD STAFF</div><div class="fg"><label class="f">Name (e.g. Juan A. Dela Cruz)<input id="nsName"></label><label class="f">Titles on Rx &amp; med cert (doctors, e.g. MD, FPCP)<input id="nsTitles"></label><label class="f">Email<input id="nsEmail" type="email"></label><label class="f">First password (they can change it)<input id="nsPw" placeholder="at least 8 characters"></label><label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label></div>
+  <div class="sec">ADD STAFF</div><div class="fg"><label class="f">Name (e.g. Juan A. Dela Cruz)<input id="nsName"></label><label class="f">Titles on Rx &amp; med cert (doctors, e.g. MD, FPCP)<input id="nsTitles"></label><label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label><label class="f">EMR login<select id="nsLogin"><option value="pin">Yes: name + 6-digit PIN</option><option value="none">No login: uses own EMR / paper (doctors)</option></select></label><label class="f">6-digit PIN (tell them; they can change it)<input id="nsPw" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>
   <button class="btn pri" data-act="add-staff" style="margin-top:10px">Add staff</button></div>
   <div class="card"><h2>Clinic details</h2><p class="mute" style="margin-top:0">Printed at the top of every Rx, lab request and certificate.</p>${S.clinics.slice(0, 1).map(c => `<div class="fg" style="margin-bottom:10px"><label class="f">Clinic name<input data-cf="${c.id}" data-k="name" value="${esc(c.name)}"></label><label class="f">Address<input data-cf="${c.id}" data-k="addr" value="${esc(c.addr)}"></label><label class="f">Contact no.<input data-cf="${c.id}" data-k="phone" value="${esc(c.phone)}"></label></div>`).join('')}</div>
   <div class="card"><h2>Backup &amp; export</h2><p class="mute" style="margin-top:0">Download a copy of the clinic's EMR records. Keep backups in a safe place: they contain patient health information.</p>
@@ -953,20 +1002,76 @@ async function viewScan(sid) {
 let pvT;
 function refreshPrev() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; if (b.dataset.demo) { app.innerHTML = V.rxset(); after(); return; } b.innerHTML = sheetHtml(sheetData(b.dataset.k, S.note, S.visit), b.dataset.k === 'ape' ? 'A4' : 'A5'); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }, 250); }
 async function addStaff() {
-  const name = $('#nsName').value.trim(), titles = ($('#nsTitles') || {}).value ? $('#nsTitles').value.trim() : '', email = $('#nsEmail').value.trim(), pw = $('#nsPw').value, role = $('#nsRole').value;
-  if (!name || !email || pw.length < 8) return toast('Type the name, email and a password of at least 8 characters');
+  const name = $('#nsName').value.trim(), titles = ($('#nsTitles') ? $('#nsTitles').value.trim() : ''), pin = $('#nsPw').value.trim(), role = $('#nsRole').value, noLogin = $('#nsLogin').value === 'none';
+  if (!name) return toast('Type the name');
+  if (noLogin && role !== 'doctor') return toast('"No login" is for doctors who use their own EMR or paper');
+  const base = { name, titles, role, admin: false, active: true, clinics: [S.clinicId].filter(Boolean), spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', created: stamp() };
   try {
-    const uid = await db.createAccount(email, pw);
-    await db.set('staff', uid, { name, titles, email, role, admin: false, active: true, clinics: [S.clinicId].filter(Boolean), spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp() }, false);
-    toast('Added. Give ' + name + ' the email and password; they can change the password later.'); render();
+    if (noLogin) {
+      const id = db.newId('staff');
+      await db.set('staff', id, { ...base, email: '', noLogin: true, ownEmr: true }, false);
+      toast('Added ' + name + ' (no login). Their patients from Main show as "Own EMR".'); render(); return;
+    }
+    const wk = weakPin(pin); if (wk) return toast(wk);
+    const email = hiddenEmail(), uid = await db.createAccount(email, pin);
+    const x = { ...base, email, ownEmr: false };
+    await db.set('staff', uid, x, false);
+    await db.set('pins', uid, { pin, at: stamp() }, false); await syncLogin({ id: uid, ...x });
+    S.pins = S.pins || {}; S.pins[uid] = { id: uid, pin };
+    toast('Added. ' + name + ' logs in with their name and the PIN you set.'); render();
   } catch (e) { fail(e); }
+}
+/* admin: new PIN for someone (uses the PIN saved when it was last set) */
+function setPinForm(id) {
+  const x = staffById(id), mine = id === S.me.id, p = (S.pins || {})[id];
+  if (!x) return;
+  if (!mine && !p) return modal(`<h2>Set new PIN · ${esc(loginName(x))}</h2><p>This login was made with an email and password, so the EMR cannot change it for them. Ask ${esc(firstName(x) || 'them')} to log in with email once and choose a PIN in <b>My Rx &amp; e-signature → Change my PIN</b>.</p><div class="acts"><button class="btn" data-act="close">Close</button></div>`);
+  modal(`<h2>${mine ? 'Change my PIN' : 'Set new PIN · ' + esc(loginName(x))}</h2><div class="one" style="margin-top:12px">${mine ? '<label class="f">Current PIN (or password)<input id="spOld" type="password"></label>' : ''}<label class="f">New 6-digit PIN<input id="spNew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="f">New PIN again<input id="spNew2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><div id="spErr" class="alert" hidden></div></div>
+  <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="set-pin-go" data-sid="${esc(id)}">Save PIN</button><button class="btn" data-act="close">Cancel</button></div>`);
+}
+async function setPinGo(btn) {
+  const id = btn.dataset.sid, x = staffById(id), mine = id === S.me.id, n = $('#spNew').value.trim(), e2 = $('#spErr'), sh = m => { e2.hidden = false; e2.textContent = m; };
+  const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#spNew2').value.trim()) return sh('The two PINs are not the same.');
+  btn.disabled = true;
+  try {
+    if (mine) await db.changePw($('#spOld').value, n); else await db.setPwFor(x.email, S.pins[id].pin, n);
+    await db.set('pins', id, { pin: n, at: stamp() }, false); S.pins[id] = { id, pin: n };
+    closeModal(); toast(mine ? 'PIN changed' : 'New PIN saved. Tell ' + (firstName(x) || 'them') + ' the new PIN.'); render();
+  } catch (e) { btn.disabled = false; sh(/invalid-credential|wrong-password/.test(e.code || e.message) ? (mine ? 'The current PIN is wrong.' : 'Their saved PIN did not work. They can change it themselves in My Rx & e-signature.') : errText(e)); }
+}
+/* admin: a doctor who used their own EMR now gets a login; their visits move to the new login */
+async function giveLoginGo(btn) {
+  const id = btn.dataset.sid, x = staffById(id), n = $('#spNew').value.trim(), e2 = $('#spErr'), sh = m => { e2.hidden = false; e2.textContent = m; };
+  const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#spNew2').value.trim()) return sh('The two PINs are not the same.');
+  btn.disabled = true;
+  try {
+    const email = hiddenEmail(), uid = await db.createAccount(email, n), { id: _old, ...rest } = x;
+    const y = { ...rest, email, noLogin: false, ownEmr: !!$('#glOwn').checked };
+    await db.set('staff', uid, y, false);
+    await db.set('pins', uid, { pin: n, at: stamp() }, false); await syncLogin({ id: uid, ...y });
+    S.pins = S.pins || {}; S.pins[uid] = { id: uid, pin: n };
+    const vs = await db.find('visits', [['doctorId', '==', id]]).catch(() => []);
+    for (const v of vs) await db.set('visits', v.id, { doctorId: uid }).catch(() => {});
+    await db.set('staff', id, { active: false, mergedTo: uid });
+    closeModal(); toast(loginName(y) + ' can now log in with their name and PIN.'); render();
+  } catch (e) { btn.disabled = false; sh(errText(e)); }
 }
 
 /* ---------------- events ---------------- */
 /* buttons (not form submit): works inside preview windows that block forms; Enter key still works */
-function doLogin() { const em = $('#lEmail').value.trim(), pw = $('#lPw').value, el = $('#lErr');
-  if (!em || !pw) { el.hidden = false; el.textContent = 'Type your email and password.'; return; }
-  db.signIn(em, pw).catch(x => { el.hidden = false; el.textContent = errText(x); }); }
+function doLogin() {
+  const el = $('#lErr'), show = m => { el.hidden = false; el.textContent = m; };
+  if ($('#lPin')) {
+    const o = $('#lWho').selectedOptions[0], pin = $('#lPin').value.trim();
+    if (!PIN_RE.test(pin)) return show('Type your 6-digit PIN.');
+    try { localStorage.setItem('hhLastLogin', o.value); } catch (e) { }
+    db.signIn(o.dataset.em, pin).catch(x => { $('#lPin').value = ''; show(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'Wrong PIN.' : errText(x)); });
+    return;
+  }
+  const em = $('#lEmail').value.trim(), pw = $('#lPw').value;
+  if (!em || !pw) return show('Type your email and password.');
+  db.signIn(em, pw).catch(x => show(errText(x)));
+}
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'fLogin') doLogin(); if (e.target.id === 'fSetup') doSetup(); });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const f = e.target.closest && e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.id === 'fLogin') doLogin(); if (f.id === 'fSetup') doSetup(); if (f.id === 'fDoc') docLoginGo(); });
 document.addEventListener('click', e => {
@@ -979,6 +1084,9 @@ document.addEventListener('click', e => {
     case 'doc-login': modal(docLoginForm()); setTimeout(() => { const x = $('#dlPw'); if (x) x.focus(); }, 30); break;
     case 'doc-login-go': docLoginGo(); break;
     case 'df': S.df = t.dataset.d; render(); break;
+    case 'add-open': S.addOpen = true; render(); setTimeout(() => { const a = $('#addCard'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); const w = $('#wq'); if (w) w.focus({ preventScroll: true }); }, 200); break;
+    case 'add-close': S.addOpen = false; S.sel = null; S.q = ''; S.ci = {}; render(); break;
+    case 'main-now': if (!DEMO && !S.links.key) { toast(errText(new Error('NOLINK'))); break; } t.disabled = true; mainBusy = false; mainSync().then(() => { render(); toast(S.mainErr ? 'HappyHearts Main: ' + S.mainErr : 'Up to date with HappyHearts Main'); }); break;
     case 'mp-add': { const x = (S.mainPend || [])[+t.dataset.i], d = staffById($(`[data-mpdoc="${t.dataset.i}"]`).value); if (!x || !d) break;
       t.disabled = true; addFromMain(x.r, d, x.items).then(() => { S.mainPend = S.mainPend.filter(y => y !== x); const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }).catch(fail); break; }
     case 'backup-json': backupJson().catch(fail); break;
@@ -994,8 +1102,13 @@ document.addEventListener('click', e => {
     case 'go-add': { const a = $('#addCard'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const w = $('#wq'); if (w) w.focus({ preventScroll: true }); }, 350); break; }
     case 'do-setup': doSetup(); break;
     case 'tologin': viewLogin(); break;
+    case 'email-login': viewLogin('', true); break;
     case 'forgot': { const em = $('#lEmail').value.trim(); if (!em) return toast('Type your email first'); db.resetPw(em).then(() => toast('Password-reset email sent to ' + em)).catch(fail); break; }
-    case 'mypw': db.resetPw(S.user.email).then(() => toast('Password-reset email sent to ' + S.user.email)).catch(fail); break;
+    case 'mypin': modal(`<h2>Change my PIN</h2><div class="one" style="margin-top:12px"><label class="f">Current PIN (or password)<input id="mpOld" type="password" autocomplete="current-password"></label><label class="f">New 6-digit PIN<input id="mpNew" type="password" inputmode="numeric" maxlength="6"></label><label class="f">New PIN again<input id="mpNew2" type="password" inputmode="numeric" maxlength="6"></label><div id="mpErr" class="alert" hidden></div></div><div class="acts" style="margin-top:12px"><button class="btn pri" data-act="mypin-go">Save new PIN</button><button class="btn" data-act="close">Cancel</button></div>`); break;
+    case 'mypin-go': { const o = $('#mpOld').value, n = $('#mpNew').value.trim(), e2 = $('#mpErr'), sh = m => { e2.hidden = false; e2.textContent = m; };
+      const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#mpNew2').value.trim()) return sh('The two new PINs are not the same.');
+      t.disabled = true; db.changePw(o, n).then(() => db.set('pins', S.me.id, { pin: n, at: stamp() }, false)).then(() => { syncLogin(S.me); closeModal(); toast('PIN changed'); })
+        .catch(x => { t.disabled = false; sh(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'The current PIN is wrong.' : errText(x)); }); break; }
     case 'logout': db.signOut(); break;
     case 'open': openVisit(t.dataset.vid); break;
     case 'owndone': db.set('visits', t.dataset.vid, { status: 'done', finished: stamp() }).catch(fail); toast('Marked done'); break;
@@ -1010,7 +1123,7 @@ document.addEventListener('click', e => {
     case 'add-today': addToday(); break;
     case 'remove': { const v = S.today.find(x => x.id === t.dataset.vid); if (v && v.from === 'main') db.set('visits', v.id, { status: 'removed', removedBy: S.me.name, removedAt: stamp() }).catch(fail); else db.del('visits', t.dataset.vid).catch(fail); break; }
     case 'vitals': { const v = S.today.find(x => x.id === t.dataset.vid); if (v) modal(vitalsForm(v)); break; }
-    case 'save-vitals': { const vitals = {}; VIT.forEach(([k]) => { vitals[k] = $('#vf_' + k).value.trim(); }); db.set('visits', t.dataset.vid, { vitals }).catch(fail); closeModal(); toast('Vitals updated'); break; }
+    case 'save-vitals': { const vitals = {}; VIT.forEach(([k]) => { vitals[k] = $('#vf_' + k).value.trim(); }); db.set('visits', t.dataset.vid, { vitals, vitalsSrc: 'emr' }).catch(fail); closeModal(); toast('Vitals updated'); break; }
     case 'newpt': { const parts = String(S.q || '').split(','), pre = parts.length > 1 ? { last: parts[0].trim(), first: parts.slice(1).join(',').trim() } : { last: String(S.q || '').trim() };
       const cap = x => String(x || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
       modal(ptForm({ last: cap(pre.last), first: cap(pre.first) }, t.dataset.then)); $(pre.last ? (pre.first ? '#pf_sex' : '#pf_first') : '#pf_last').focus(); break; }
@@ -1058,6 +1171,10 @@ document.addEventListener('click', e => {
     case 'sig-pad-clear': { const cv = $('#sigpad'); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete cv.dataset.ink; break; }
     case 'sig-pad-save': { const cv = $('#sigpad'); if (!cv.dataset.ink) { toast('Sign in the box first'); break; } try { const u = cleanSig(cv); closeModal(); saveSig(S.me.id, u).catch(fail); } catch (x) { fail(x); } break; }
     case 'add-staff': addStaff(); break;
+    case 'set-pin': setPinForm(t.dataset.sid); setTimeout(() => { const f = $('#spOld') || $('#spNew'); if (f) f.focus(); }, 30); break;
+    case 'set-pin-go': setPinGo(t); break;
+    case 'give-login': { const x = staffById(t.dataset.sid); modal(`<h2>Give EMR login · ${esc(loginName(x))}</h2><p class="mute">They will log in with their name and this PIN. Their patients so far stay with them.</p><div class="one"><label class="f">6-digit PIN<input id="spNew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="f">PIN again<input id="spNew2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="ck"><input type="checkbox" id="glOwn"> Still records visits in their own EMR (only views lists here)</label><div id="spErr" class="alert" hidden></div></div><div class="acts" style="margin-top:12px"><button class="btn pri" data-act="give-login-go" data-sid="${esc(x.id)}">Give login</button><button class="btn" data-act="close">Cancel</button></div>`); break; }
+    case 'give-login-go': giveLoginGo(t); break;
     case 'add-clinic': db.set('clinics', 'c' + Date.now().toString(36), { name: 'New clinic', addr: '', phone: '' }).catch(fail); break;
     case 'save-link': db.set('config', 'links', { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim() }).then(() => toast('Link saved')).catch(fail); break;
     case 'test-link': { const old = S.links; S.links = { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim() }; lab('emr_ping', {}).then(r => toast('Connected to ' + r.clinic + ' lab')).catch(fail).finally(() => { S.links = old; }); break; }
@@ -1076,13 +1193,13 @@ document.addEventListener('input', e => {
   if (t.id === 'ciTime') { S.ci.time = t.value; return; }
   if (t.id === 'wq') { S.q = t.value; searchPatients(t.value, $('#wres'), 'sel'); }
   else if (t.id === 'pq') { S.q = t.value; searchPatients(t.value, $('#pres'), 'open'); }
-  else if (t.dataset.ds) { clearTimeout(t._t); if (t.dataset.ds === 'name' && (S.me.titles == null || S.me.titles === '') && titlesOf(S.me)) { S.me.titles = titlesOf(S.me); db.set('staff', S.me.id, { titles: S.me.titles }).catch(fail); } S.me[t.dataset.ds] = t.value; t._t = setTimeout(() => db.set('staff', S.me.id, { [t.dataset.ds]: t.value }).catch(fail), 600); refreshPrevDemo(); }
+  else if (t.dataset.ds) { clearTimeout(t._t); if (t.dataset.ds === 'name' && (S.me.titles == null || S.me.titles === '') && titlesOf(S.me)) { S.me.titles = titlesOf(S.me); db.set('staff', S.me.id, { titles: S.me.titles }).catch(fail); } S.me[t.dataset.ds] = t.value; t._t = setTimeout(() => db.set('staff', S.me.id, { [t.dataset.ds]: t.value }).then(() => { if (['name', 'titles'].includes(t.dataset.ds)) syncLogin(S.me); }).catch(fail), 600); refreshPrevDemo(); }
   else if (t.dataset.cf) { clearTimeout(t._t); t._t = setTimeout(() => db.set('clinics', t.dataset.cf, { [t.dataset.k]: t.value }).catch(fail), 600); }
 });
 function refreshPrevDemo() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; const nb = document.createElement('div'); nb.innerHTML = V.rxset(); const src = nb.querySelector('#livePrev'); if (src) { b.innerHTML = src.innerHTML; fit(b); } }, 250); }
 document.addEventListener('change', e => {
   const t = e.target, n = S.note;
-  if (t.id === 'demoUser') { if (S.view === 'consult') saveNote(); S.view = 'today'; S.sel = null; S.q = ''; S.ci = {}; db.signIn(t.value, 'demo1234').catch(fail); return; }
+  if (t.id === 'demoUser') { if (S.view === 'consult') saveNote(); S.view = 'today'; S.sel = null; S.q = ''; S.ci = {}; db.signIn(t.value, '135790').catch(fail); return; }
   if (t.id === 'selClinic') { S.clinicId = t.value; watchClinic(); if (S.view === 'consult') S.view = 'today'; render(); }
   else if (t.dataset.actSel === 'hv' && t.value) { S.hv = t.value === S.vid ? null : t.value; render(); }
   else if (t.dataset.rx && t.dataset.k === 'g' && n) { const r = n.rx[+t.dataset.rx], m = DRUGS.find(x => x[0].toLowerCase() === t.value.trim().toLowerCase()); if (m && !r.f && !r.s) { r.f = m[1]; r.s = m[2]; r.q = r.q || m[3]; touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); } else if (isS2(t.value)) $('#rxlist').innerHTML = rxRows(n); }
@@ -1099,14 +1216,14 @@ document.addEventListener('change', e => {
   else if (t.id === 'sigfile' && t.files[0]) loadImg(t.files[0]).then(img => saveSig(S.me.id, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
   else if (t.id === 'rsFile' && t.files[0]) { rsPick(t.files[0]); t.value = ''; }
   else if (t.dataset.sigfor && t.files[0]) loadImg(t.files[0]).then(img => saveSig(t.dataset.sigfor, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
-  else if (t.dataset.staff) { const k = t.dataset.k, val = t.type === 'checkbox' ? t.checked : t.value.trim(), o = staffById(t.dataset.staff) || {}, up = { [k]: val }; if (k === 'name') { if (!val) return toast('The name cannot be blank'); if ((o.titles == null || o.titles === '') && titlesOf(o)) up.titles = titlesOf(o); } db.set('staff', t.dataset.staff, up).catch(fail); }
+  else if (t.dataset.staff) { const k = t.dataset.k, val = t.type === 'checkbox' ? t.checked : t.value.trim(), o = staffById(t.dataset.staff) || {}, up = { [k]: val }; if (k === 'name') { if (!val) return toast('The name cannot be blank'); if ((o.titles == null || o.titles === '') && titlesOf(o)) up.titles = titlesOf(o); } db.set('staff', t.dataset.staff, up).then(() => syncLogin({ ...o, ...up, id: t.dataset.staff })).catch(fail); }
   else if (t.dataset.staffclinic) { const s = staffById(t.dataset.staffclinic), set = new Set(s.clinics || []); t.checked ? set.add(t.dataset.c) : set.delete(t.dataset.c); db.set('staff', s.id, { clinics: [...set] }).catch(fail); }
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('resize', () => { clearTimeout(pvT); pvT = setTimeout(after, 150); });
 addEventListener('beforeunload', () => { if (S.view === 'consult') saveNote(); });
-$('#bOut').onclick = () => { if (S.view === 'consult') saveNote(); if (DEMO) { S.view = 'today'; db.signIn('secretary@demo.ph', 'demo1234').catch(fail); } else db.signOut(); };
+$('#bOut').onclick = () => { if (S.view === 'consult') saveNote(); if (DEMO) { S.view = 'today'; db.signIn('secretary@demo.ph', '135790').catch(fail); } else db.signOut(); };
 const net = () => { const on = navigator.onLine, el = $('#net'); el.textContent = on ? 'Online' : 'Offline · saving on this device'; el.classList.toggle('off', !on); if (on) resolvePending(); };
 addEventListener('online', net); addEventListener('offline', net); net();
 const dl = document.createElement('datalist'); dl.id = 'drugs'; dl.innerHTML = DRUGS.map(d => `<option value="${esc(d[0])}">`).join(''); document.body.appendChild(dl);
@@ -1115,7 +1232,7 @@ const dl = document.createElement('datalist'); dl.id = 'drugs'; dl.innerHTML = D
 async function demoSeed() {
   if (await db.get('config', 'owner')) return;
   const mk = async (name, email, role, admin, extra) => {
-    const uid = await db.createAccount(email, 'demo1234');
+    const uid = await db.createAccount(email, '135790'); await db.set('pins', uid, { pin: '135790', at: stamp() }, false);
     await db.set('staff', uid, { name, email, role, admin, active: true, clinics: ['c1'], spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp(), ...(extra || {}) }, false);
     return uid;
   };
@@ -1125,6 +1242,7 @@ async function demoSeed() {
   const d = await mk('Ma. Darlene Lea D. Gnilo-Dimaculangan, MD', 'darlene@demo.ph', 'doctor', false, { spec: 'Internal Medicine', sub: 'Non-invasive Cardiology' });
   const m = await mk('Mariean Rocielle D. Gnilo-Gilera, MD', 'mariean@demo.ph', 'doctor', false, { spec: 'Internal Medicine', sub: 'Nephrology' });
   await mk('Clinic Secretary', 'secretary@demo.ph', 'secretary', false);
+  await db.set('staff', 'nologin1', { name: 'Pamela Grace S. Sucaldito-Purugganan', titles: 'MD', email: '', role: 'doctor', admin: false, active: true, clinics: ['c1'], spec: 'Pediatrics', sub: '', prc: '', ptr: '', s2: '', sig: '', noLogin: true, ownEmr: true, created: stamp() }, false);
   await demoPatients(j, d, m);
 }
 /* sample patients (all fake) so every screen has something to look at */
@@ -1164,7 +1282,7 @@ async function demoPatients(j, d, m) {
   await visit(pedro, m, today(), '09:30', 'waiting', { bp: '118/76', hr: '70', rr: '16', temp: '36.4', spo2: '99', wt: '68' });
 }
 /* practice data is rebuilt whenever the sample patients change (keeps the theme choice) */
-const DEMO_DATA_V = '3';
+const DEMO_DATA_V = '4';
 let demoStale = false;
 if (DEMO) { try { if (localStorage.getItem('hhDemoV') !== DEMO_DATA_V) { const th = localStorage.getItem('hhTheme'), ac = localStorage.getItem('hhAccent'); localStorage.clear(); sessionStorage.clear(); if (th) localStorage.setItem('hhTheme', th); if (ac) localStorage.setItem('hhAccent', ac); localStorage.setItem('hhDemoV', DEMO_DATA_V); demoStale = true; } } catch (x) {} }
 if (demoStale) location.reload();
@@ -1173,5 +1291,5 @@ else if (DEMO) {
   bar.innerHTML += ' <button class="btn sm ghost" data-act="demo-reset" style="min-height:26px;padding:2px 8px">Start over</button>';
   document.addEventListener('click', e => { if (e.target.closest('[data-act=demo-reset]')) { try { const th = localStorage.getItem('hhTheme'), ac = localStorage.getItem('hhAccent'); localStorage.clear(); sessionStorage.clear(); if (th) localStorage.setItem('hhTheme', th); if (ac) localStorage.setItem('hhAccent', ac); localStorage.setItem('hhDemoV', DEMO_DATA_V); } catch (x) {} location.reload(); } });
   await demoSeed();
-  if (!S.user) await db.signIn('secretary@demo.ph', 'demo1234');
+  if (!S.user) await db.signIn('secretary@demo.ph', '135790');
 }

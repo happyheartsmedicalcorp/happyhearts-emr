@@ -22,6 +22,8 @@ export function makeDB() {
     async signOut() { setMe(null); },
     async resetPw() {},
     async createAccount(e, p) { e = String(e).toLowerCase(); if (users()[e]) throw err('auth/email-already-in-use'); if (String(p).length < 6) throw err('auth/weak-password'); const u = { uid: uid(), pw: p }; users()[e] = u; save(); return u.uid; },
+    async changePw(o, n) { const e = me && me.email, u = e && users()[e]; if (!u) throw err('auth/no-user'); if (u.pw !== o) throw err('auth/invalid-credential'); u.pw = n; save(); },
+    async setPwFor(e, o, n) { const u = users()[String(e).toLowerCase()]; if (!u || u.pw !== o) throw err('auth/invalid-credential'); u.pw = n; save(); },
     watch(col, f, cb, er, lim) { const s = () => cb(list(col, f, lim)); subs.add(s); setTimeout(s, 0); return () => subs.delete(s); },
     watchDoc(col, id, cb) { const s = () => { const d = (cols()[col] || {})[id]; cb(d ? { id, ...JSON.parse(JSON.stringify(d)) } : null); }; subs.add(s); setTimeout(s, 0); return () => subs.delete(s); },
     async get(col, id) { const d = (cols()[col] || {})[id]; return d ? { id, ...JSON.parse(JSON.stringify(d)) } : null; },

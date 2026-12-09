@@ -1,6 +1,7 @@
 /* HappyHearts EMR — data layer on Firebase (Auth + Firestore with offline cache). */
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail }
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword, sendPasswordResetEmail,
+  updatePassword, reauthenticateWithCredential, EmailAuthProvider }
   from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, setDoc, deleteDoc,
   onSnapshot, query, where, limit } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
@@ -24,6 +25,18 @@ export function makeDB(cfg) {
     async createAccount(e, p) {
       const a2 = initializeApp(cfg, 'mk' + Date.now()), au = getAuth(a2);
       try { const c = await createUserWithEmailAndPassword(au, e, p); return c.user.uid; }
+      finally { await signOut(au).catch(() => {}); await deleteApp(a2).catch(() => {}); }
+    },
+    /* change my own PIN (the PIN is the login password) */
+    async changePw(oldPw, newPw) {
+      const u = auth.currentUser; if (!u) throw new Error('Not logged in');
+      await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, oldPw));
+      await updatePassword(u, newPw);
+    },
+    /* admin: set another person's PIN, using their current PIN, on a second temporary connection */
+    async setPwFor(e, oldPw, newPw) {
+      const a2 = initializeApp(cfg, 'pw' + Date.now()), au = getAuth(a2);
+      try { const c = await signInWithEmailAndPassword(au, e, oldPw); await updatePassword(c.user, newPw); }
       finally { await signOut(au).catch(() => {}); await deleteApp(a2).catch(() => {}); }
     },
     watch: (col, f, cb, err, lim) => onSnapshot(q(col, f, lim), s => cb(rows(s)), err),
