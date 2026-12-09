@@ -14,6 +14,15 @@ const LABS = [['Hematology', ['CBC with platelet count', 'Blood typing (ABO/Rh)'
 const LAB_KEY = { 'CBC with platelet count': 'cbc', 'Blood typing (ABO/Rh)': 'abo', 'Urinalysis': 'ua', 'Fecalysis': 'fa', 'Fecal occult blood test': 'fobt', 'Urine albumin / creatinine ratio': 'uacr' };
 const LAB_OTHER = { 'ESR': 'ESR', 'Bleeding & clotting time': 'Bleeding & Clotting Time', 'HBsAg screening': 'HBsAg Screening', 'Pregnancy test (urine)': 'Pregnancy Test', 'Dengue NS1 / IgG / IgM': 'Dengue Duo' };
 const FASTING = ['FBS', 'Lipid profile', '75 g OGTT'];
+/* lab packages come from HappyHearts Main's Price List (same names, so the Main draft finds the price) */
+let PK = (() => { try { return JSON.parse(localStorage.getItem('hhPk') || '[]'); } catch (e) { return []; } })(), pkAt = 0;
+const isPk = x => PK.some(p => p.name === x);
+const chemLike = x => /chem|lipid|fbs|sugar|kidney|liver|blood|bua|creat|sgpt|sgot/i.test(x);
+async function loadPk() {
+  if (Date.now() - pkAt < 10 * 60000 || !navigator.onLine) return;
+  pkAt = Date.now();
+  try { const l = await lab('emr_main_packages', {}); if (Array.isArray(l)) { PK = l; try { localStorage.setItem('hhPk', JSON.stringify(l)); } catch (e) { } if (S.view === 'consult') render(); } } catch (e) { pkAt = 0; console.warn('packages', e); }
+}
 const KIND = { rx: 'Prescription', lab: 'Lab request', mc: 'Medical certificate', ape: 'APE / medical exam form' };
 /* Annual / pre-employment physical exam (HappyHearts Company APE form) */
 const APE_PMH = ['Hypertension', 'Diabetes', 'Heart disease', 'Asthma / lung disease', 'Tuberculosis', 'Kidney disease', 'Seizures', 'Surgery / hospitalization'];
@@ -49,14 +58,19 @@ function errText(e) {
   if (/email-already-in-use/.test(c)) return 'That email already has an account.';
   if (/weak-password/.test(c)) return 'Password must be at least 6 characters.';
   if (/permission-denied|insufficient permissions/i.test(c)) return 'Your account is not allowed to do that.';
+  if (/BAD_ACTION/.test(c)) return 'HappyHearts Lab did not understand the request. Check the Lab web app address in Staff & clinic, and that the Lab was deployed as a New version after the update.';
   if (/NOLINK/.test(c)) return 'The link to HappyHearts Lab / Main is not set yet (Staff & settings).';
   if (/Failed to fetch|NetworkError|network/i.test(c)) return 'No internet. Try again when online.';
   return String(c).replace(/^Error:\s*/, '');
 }
 const pname = p => p ? (String(p.last || '').toUpperCase() + ', ' + (p.first || '') + (p.mid ? ' ' + p.mid[0] + '.' : '')) : '';
 const regName = p => (String(p.last || '').trim() + ', ' + String(p.first || '').trim()).toUpperCase().replace(/\s+/g, ' ');
-const dname = d => d ? 'Dr. ' + String(d.name || '').replace(/,\s*MD$/i, '') : '';
-const short = d => d ? 'Dr. ' + String(d.name || '').replace(/,\s*MD$/i, '').split(' ').slice(-1)[0] : '';
+/* name without titles after the first comma: 'Ana B. Cruz, MD, FPCP' -> 'Ana B. Cruz' (printouts still use the full name) */
+const baseName = d => String((d && d.name) || '').split(',')[0].replace(/^\s*dra?\.?\s+/i, '').trim();
+/* titles printed after the name on the prescription only, e.g. 'MD, FPCP'. Older profiles kept them inside the name. */
+const titlesOf = d => d ? (d.titles != null && String(d.titles).trim() !== '' ? String(d.titles).trim() : String(d.name || '').split(',').slice(1).join(',').trim()) : '';
+const dname = d => d ? 'Dr. ' + baseName(d) : '';
+const short = d => d ? 'Dr. ' + baseName(d).split(/\s+/).slice(-1)[0] : '';
 const vmini = vt => { vt = vt || {}; return VIT.filter(([k]) => vt[k]).map(([k, l]) => l + ' ' + esc(vt[k])).join(' · ') || 'No vitals yet'; };
 
 /* ---------------- state ---------------- */
@@ -83,6 +97,7 @@ async function lab(action, payload) {
 function demoLab(action, p) {
   const k = 'hhemr-demo-reg'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], files: {} }; } catch (e) { R = { n: 200, list: [], files: {} }; }
   const put = () => localStorage.setItem(k, JSON.stringify(R));
+  if (action === 'emr_main_packages') return [{ name: 'Chem 5 Package', group: 'Packages', notes: 'FBS, BUN, Creatinine, Uric acid, Cholesterol' }, { name: 'Chem 10 Package', group: 'Packages', notes: 'Chem 5 + Triglycerides, HDL, LDL, SGPT, SGOT' }, { name: 'Executive Package', group: 'Packages', notes: 'CBC, Urinalysis, Chem 10' }];
   if (action === 'emr_patient_find') { const q = nkey(p.q); return R.list.filter(x => p.no ? x.no === p.no : q && nkey(x.name).includes(q)); }
   if (action === 'emr_patient_add') { let x = R.list.find(y => nkey(y.name) === nkey(p.name) && y.birthday === p.bday); if (!x) { x = { no: 'H26-' + (++R.n), name: p.name, birthday: p.bday, sex: p.sex, contact: p.contact || '' }; R.list.push(x); put(); } return x; }
   if (action === 'emr_main_today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }];
@@ -159,7 +174,8 @@ function sheetHtml(D, size) {
     left = `<div><b>Follow-up on:</b> ${D.fu ? esc(fdate(D.fu)) : '<span class="ul" style="min-width:32mm">&nbsp;</span>'}</div>`;
   } else if (D.kind === 'lab') {
     const got = new Set(D.labs || []), fast = FASTING.some(x => got.has(x));
-    const g = LABS.map(([n, ts]) => { const t = ts.filter(x => got.has(x)); return t.length ? `<h4>${n}</h4>` + t.map(x => `<div>&#9745; ${esc(x)}</div>`).join('') : ''; }).join('');
+    const known = new Set(LABS.flatMap(x => x[1])), pk = [...got].filter(x => !known.has(x));
+    const g = (pk.length ? '<h4>Packages</h4>' + pk.map(x => `<div>&#9745; ${esc(x)}</div>`).join('') : '') + LABS.map(([n, ts]) => { const t = ts.filter(x => got.has(x)); return t.length ? `<h4>${n}</h4>` + t.map(x => `<div>&#9745; ${esc(x)}</div>`).join('') : ''; }).join('');
     title = '<div class="lt">LABORATORY REQUEST</div>';
     body = `<div class="lg">${g || '<div style="color:#999">No tests selected</div>'}${D.labOther ? `<h4>Others</h4><div>${br(D.labOther)}</div>` : ''}</div>${D.a ? `<div class="sx"><b>Clinical impression:</b> ${esc(D.a)}</div>` : ''}${fast ? '<div class="sx"><b>Note:</b> Please fast for 8–10 hours before the blood extraction (water is allowed).</div>' : ''}`;
   } else if (D.kind === 'ape') {
@@ -180,7 +196,7 @@ function sheetHtml(D, size) {
   <div class="sp"><div><b>Name:</b> <span>${esc(p.name)}</span></div><div><b>Date:</b> ${esc(fdate(D.date))}</div><div><b>Address:</b> <span>${esc(p.addr || '')}</span></div><div><b>Age/Sex:</b> ${age(p.bday)} / ${esc(p.sex)}</div></div>
   ${title}<div class="sbody">${body}</div>
   <div class="sf2${D.kind === 'mc' ? ' mcf' : ''}">${D.kind === 'mc' ? `<div class="sfl">${left}</div>` : ''}<div class="sgi">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:11mm"></div>'}<div class="sgl"></div></div>
-  ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
+  ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}${(D.kind === 'rx' || D.kind === 'mc') && d.titles ? ', ' + esc(d.titles) : ''}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
   ${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent or printed'}</b></span></div>` : ''}</div>`;
 }
 const mcDx = n => n.mc && n.mc.dx != null ? n.mc.dx : n.a;
@@ -241,7 +257,7 @@ function sheetData(kind, n, v, doctor) {
   const d = doctor || S.me, c = cl(n.clinicId || v.clinicId);
   return { kind, date: n.date || v.date,
     patient: { name: v.pname, full: v.pfull || v.pname, no: v.pno || '', sex: v.psex, bday: v.pbday, addr: v.paddr || '', ...(S.pat && S.pat.id === v.pid ? { last: S.pat.last, first: S.pat.first, mid: S.pat.mid, contact: S.pat.contact, addr: S.pat.addr || v.paddr || '' } : {}) },
-    doctor: { uid: d.id || '', name: d.name || '', spec: d.spec || '', sub: d.sub || '', prc: d.prc || '', ptr: d.ptr || '', s2: d.s2 || '', sig: d.sig || '' },
+    doctor: { uid: d.id || '', name: baseName(d), titles: titlesOf(d), spec: d.spec || '', sub: d.sub || '', prc: d.prc || '', ptr: d.ptr || '', s2: d.s2 || '', sig: d.sig || '' },
     clinic: { name: c.name, addr: c.addr, phone: c.phone },
     rx: kind === 'rx' ? clone((n.rx || []).filter(r => String(r.g || '').trim())) : [], rxNote: kind === 'rx' ? n.rxNote || '' : '', fu: kind === 'rx' ? n.fu || '' : '',
     labs: kind === 'lab' ? clone(n.labs || []) : [], labOther: kind === 'lab' ? n.labOther || '' : '', a: kind === 'lab' ? n.a || '' : '',
@@ -268,7 +284,7 @@ function viewLogin(msg) {
 function viewSetup() {
   showShell(false);
   app.innerHTML = `<div class="card login" style="max-width:560px"><h2>First-time clinic setup</h2><p class="mute">Do this once. This account becomes the <b>admin</b>, who adds the other doctors and secretaries.</p>
-  <form id="fSetup" class="one"><label class="f">Your name as printed on the Rx<input id="sName" required placeholder="e.g. Jaxel C. Gilera, MD"></label>
+  <form id="fSetup" class="one"><label class="f">Your name (add MD, FPCP… later in My Rx)<input id="sName" required placeholder="e.g. Jaxel C. Gilera"></label>
   <label class="f">You are a<select id="sRole"><option value="doctor">Doctor</option><option value="secretary">Secretary / staff</option></select></label>
   <label class="f">Email<input id="sEmail" type="email" required></label><label class="f">Password (at least 8 characters)<input id="sPw" type="password" minlength="8" required></label>
   <div id="sErr" class="alert" hidden></div><button type="button" class="btn pri" data-act="do-setup" style="justify-content:center">Create clinic and admin account</button></form>
@@ -434,7 +450,7 @@ async function fromMain(r) {
   const ex = r.no ? (await db.find('patients', [['no', '==', r.no]], 1))[0] : null;
   if (ex) return ex;
   const id = db.newId('patients'), toTitle = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-  const p = { no: r.no, last: toTitle(last.trim()), first: toTitle(first), mid: '', sex: r.sex || '', bday: r.birthday || '', contact: r.contact || '', addr: '', allergies: '', key: nkey(last + first), pending: false, created: stamp() };
+  const p = { no: r.no || '', last: toTitle(last.trim()), first: toTitle(first), mid: '', sex: r.sex || '', bday: r.birthday || '', contact: r.contact || '', addr: '', allergies: '', key: nkey(last + first), pending: !r.no, created: stamp() };
   db.set('patients', id, p).catch(fail);
   return { id, ...p };
 }
@@ -495,12 +511,13 @@ P.rx = n => {
   ${sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div>${prevCard('rx', n, 'Rx preview')}</div>`;
 };
 function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
-P.lab = n => `<div class="split"><div class="card"><h2>Tests to request</h2>
+P.lab = n => (loadPk(), `<div class="split"><div class="card"><h2>Tests to request</h2>
+  ${PK.length ? `<div class="labs"><h3>Packages <small class="mute" style="font-weight:400">(HappyHearts price list)</small></h3>${PK.map(x => `<label class="ck" title="${esc(x.notes || '')}"><input type="checkbox" data-lab="${esc(x.name)}"${(n.labs || []).includes(x.name) ? ' checked' : ''}> ${esc(x.name)}${x.notes ? ` <small class="mute">· ${esc(x.notes)}</small>` : ''}</label>`).join('')}</div>` : ''}
   <div class="labs">${LABS.map(([g, ts]) => `<h3>${g}</h3>` + ts.map(x => `<label class="ck"><input type="checkbox" data-lab="${esc(x)}"${(n.labs || []).includes(x) ? ' checked' : ''}> ${esc(x)}</label>`).join('')).join('')}</div>
   <label class="f" style="margin-top:10px">Other tests (outside lab)<input data-f="labOther" value="${esc(n.labOther)}" placeholder="e.g. 2D Echo, ECG, KUB ultrasound"></label>
   <div class="sec">HAPPYHEARTS LAB</div>
   <div id="labHHstate">${labHHState()}</div>
-  ${sendBar('lab', n, 'Prints the request. If the patient will have the tests at HappyHearts, the secretary sends it to HappyHearts Lab from her print queue.')}</div>${prevCard('lab', n, 'Lab request preview')}</div>`;
+  ${sendBar('lab', n, 'Prints the request. If the patient will have the tests at HappyHearts, the secretary sends it to HappyHearts Lab from her print queue.')}</div>${prevCard('lab', n, 'Lab request preview')}</div>`);
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
@@ -578,9 +595,9 @@ function scanGrid(list, del) { return list.length ? `<div class="scans">${list.s
 V.rxset = () => {
   const d = S.me, demo = { id: 'x', date: today(), fu: '', rx: [{ g: 'Amlodipine', b: '', f: '5 mg tablet', q: '30', s: '1 tab once a day' }, { g: 'Atorvastatin', b: '', f: '40 mg tablet', q: '30', s: '1 tab at bedtime' }] };
   const dv = { pname: 'DELA CRUZ, Juan M.', pno: 'H26-000', psex: 'M', pbday: '1968-04-12', paddr: 'Cuenca, Batangas', clinicId: S.clinicId };
-  const i = (k, l, ph = '') => `<label class="f">${l}<input data-ds="${k}" value="${esc(d[k])}" placeholder="${ph}"></label>`;
-  return `<div class="head"><div><h1>My Rx &amp; e-signature</h1><div class="mute">Your name and these details print at the signature of every Rx, lab request and certificate. PTR prints only if you fill it in.</div></div></div>
-  <div class="split"><div><div class="card"><h2>Details</h2><div class="one">${i('name', 'Name as printed', 'e.g. Juan A. Dela Cruz, MD')}${i('spec', 'Specialty', 'e.g. Internal Medicine')}${i('sub', 'Subspecialty (optional)', 'e.g. Nephrology')}</div>
+  const i = (k, l, ph = '') => `<label class="f">${l}<input data-ds="${k}" value="${esc(k === 'name' ? baseName(d) : k === 'titles' ? titlesOf(d) : d[k])}" placeholder="${ph}"></label>`;
+  return `<div class="head"><div><h1>My Rx &amp; e-signature</h1><div class="mute">Your name and these details print at the signature of every Rx, lab request and certificate. The titles (MD, FPCP…) print on the prescription and the medical certificate. PTR prints only if you fill it in.</div></div></div>
+  <div class="split"><div><div class="card"><h2>Details</h2><div class="one">${i('name', 'Name (without MD)', 'e.g. Juan A. Dela Cruz')}${i('titles', 'Titles after your name (Rx and medical certificate)', 'e.g. MD, FPCP')}${i('spec', 'Specialty', 'e.g. Internal Medicine')}${i('sub', 'Subspecialty (optional)', 'e.g. Nephrology')}</div>
   <div class="fg" style="margin-top:10px">${i('prc', 'PRC Lic. No.')}${i('ptr', 'PTR No. (optional)')}${i('s2', 'S2 No. (optional)')}</div></div>
   <div class="card"><h2>E-signature</h2>
   <div class="sigbox">${d.sig ? `<img src="${d.sig}" alt="Your signature">` : '<span class="mute">No signature yet. Papers print with a blank line for signing by hand.</span>'}</div>
@@ -750,12 +767,12 @@ async function exportCsv() {
 V.admin = () => {
   const st = S.staff.slice().sort((a, b) => (a.role + a.name).localeCompare(b.role + b.name));
   return `<div class="head"><div><h1>Staff &amp; clinic</h1><div class="mute">Admin only</div></div></div>
-  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><b>${esc(s.role === 'doctor' ? dname(s) : s.name)}</b><br><small class="mute">${esc(s.email || '')}</small></td>
+  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><input data-staff="${s.id}" data-k="name" value="${esc(baseName(s))}" aria-label="Name of ${esc(baseName(s))}" style="min-width:200px">${s.role === 'doctor' ? `<input data-staff="${s.id}" data-k="titles" value="${esc(titlesOf(s))}" placeholder="Titles on Rx &amp; med cert, e.g. MD, FPCP" aria-label="Titles of ${esc(baseName(s))}" style="margin-top:4px">` : ''}<small class="mute">${esc(s.email || '')}</small></td>
     <td data-l="Role"><select data-staff="${s.id}" data-k="role" style="width:auto"><option value="doctor"${s.role === 'doctor' ? ' selected' : ''}>Doctor</option><option value="secretary"${s.role !== 'doctor' ? ' selected' : ''}>Secretary</option></select></td>
     <td data-l="E-signature">${s.role === 'doctor' ? `<div class="acts">${s.sig ? `<img class="sigthumb" src="${s.sig}" alt="Signature of ${esc(s.name)}">` : '<span class="mute" style="font-size:13px">None</span>'}<label class="btn sm">Upload<input type="file" data-sigfor="${s.id}" accept="image/*" hidden></label></div>` : '<span class="mute">–</span>'}</td>
     <td data-l="Options">${s.role === 'doctor' ? `<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="ownEmr"${s.ownEmr ? ' checked' : ''}> Uses own EMR</label>` : ''}<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="admin"${s.admin ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Admin</label></td>
     <td><label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="active"${s.active ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Active</label></td></tr>`).join('')}</tbody></table>
-  <div class="sec">ADD STAFF</div><div class="fg"><label class="f">Name (doctors: as printed, e.g. Juan A. Dela Cruz, MD)<input id="nsName"></label><label class="f">Email<input id="nsEmail" type="email"></label><label class="f">First password (they can change it)<input id="nsPw" placeholder="at least 8 characters"></label><label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label></div>
+  <div class="sec">ADD STAFF</div><div class="fg"><label class="f">Name (e.g. Juan A. Dela Cruz)<input id="nsName"></label><label class="f">Titles on Rx &amp; med cert (doctors, e.g. MD, FPCP)<input id="nsTitles"></label><label class="f">Email<input id="nsEmail" type="email"></label><label class="f">First password (they can change it)<input id="nsPw" placeholder="at least 8 characters"></label><label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label></div>
   <button class="btn pri" data-act="add-staff" style="margin-top:10px">Add staff</button></div>
   <div class="card"><h2>Clinic details</h2><p class="mute" style="margin-top:0">Printed at the top of every Rx, lab request and certificate.</p>${S.clinics.slice(0, 1).map(c => `<div class="fg" style="margin-bottom:10px"><label class="f">Clinic name<input data-cf="${c.id}" data-k="name" value="${esc(c.name)}"></label><label class="f">Address<input data-cf="${c.id}" data-k="addr" value="${esc(c.addr)}"></label><label class="f">Contact no.<input data-cf="${c.id}" data-k="phone" value="${esc(c.phone)}"></label></div>`).join('')}</div>
   <div class="card"><h2>Backup &amp; export</h2><p class="mute" style="margin-top:0">Download a copy of the clinic's EMR records. Keep backups in a safe place: they contain patient health information.</p>
@@ -859,16 +876,20 @@ function sendQ(k) {
 /* the secretary sends a doctor's lab request to HappyHearts Lab once the patient confirms the tests will be done here */
 async function secSendLab(q) {
   const D = q.sheet, P0 = D.patient || {}, labs = D.labs || [];
-  const tests = [...new Set(labs.map(x => LAB_KEY[x] || (LABS[1][1].includes(x) ? 'chem' : '')).filter(Boolean))];
+  const known = new Set(LABS.flatMap(x => x[1])), pks = labs.filter(x => !known.has(x));   /* packages from Main's price list */
+  const tests = [...new Set(labs.map(x => LAB_KEY[x] || (LABS[1][1].includes(x) || (pks.includes(x) && chemLike(x)) ? 'chem' : '')).filter(Boolean))];
   const others = labs.map(x => LAB_OTHER[x]).filter(Boolean), chem = labs.filter(x => LABS[1][1].includes(x));
+  if (pks.some(x => !chemLike(x)) && !tests.includes('chem')) tests.push('chem');
   if (!tests.length && !others.length) return toast('None of these tests are done at HappyHearts Lab' + (D.labOther ? ' (only: ' + D.labOther + ')' : ''));
-  let pno = P0.no;
-  if (!pno) { const v = await db.get('visits', q.visitId).catch(() => null); pno = v && v.pno; }
-  if (!pno) return toast('Patient number still pending (added offline). Try again when online.');
+  if (!navigator.onLine) return toast('No internet. Send it to HappyHearts Lab when the clinic is online again.');
+  const v0 = await db.get('visits', q.visitId).catch(() => null);
+  let pno = P0.no || (v0 && v0.pno) || '';   /* no H number yet (e.g. a consult from Main): the lab gets one from Main now */
   const [last, ...rest] = String(P0.name || '').split(',');
-  await lab('emr_request', { ref: q.visitId, patient: { pno, name: regName({ last, first: rest.join(',').replace(/\s+\S\.$/, '') }), sex: P0.sex, bday: P0.bday }, tests, others, labNames: labs.concat(D.labOther ? [D.labOther] : []), physician: (D.doctor || {}).name || '', note: [chem.length ? 'Blood chem: ' + chem.join(', ') : '', D.labOther ? 'Also: ' + D.labOther : ''].filter(Boolean).join(' · ') });
+  const res = await lab('emr_request', { ref: q.visitId, patient: { pno, name: regName({ last, first: rest.join(',').replace(/\s+\S\.$/, '') }), sex: P0.sex, bday: P0.bday }, tests, others, labNames: labs.concat(D.labOther ? [D.labOther] : []), physician: (D.doctor || {}).name || '', note: [pks.length ? 'Package: ' + pks.map(x => { const k = PK.find(p => p.name === x); return x + (k && k.notes ? ' (' + k.notes + ')' : ''); }).join(', ') : '', chem.length ? 'Blood chem: ' + chem.join(', ') : '', D.labOther ? 'Also: ' + D.labOther : ''].filter(Boolean).join(' · ') });
+  if (!res || !res.pno) throw new Error('HappyHearts Lab did not answer. Try again.');
+  if (!pno && v0 && v0.pid) { db.set('patients', v0.pid, { no: res.pno, pending: false }).catch(() => {}); (await db.find('visits', [['pid', '==', v0.pid]]).catch(() => [])).forEach(v => db.set('visits', v.id, { pno: res.pno }).catch(() => {})); }
   await db.set('queue', q.id, { labRef: q.visitId, labSentAt: stamp(), labBy: S.me.name });
-  toast('Sent to HappyHearts Lab');
+  toast('Sent to HappyHearts Lab · ' + res.pno);
 }
 /* lab request references for this patient: sent by the secretary (print queue) or, for older visits, by the doctor */
 async function labRefs() {
@@ -932,11 +953,11 @@ async function viewScan(sid) {
 let pvT;
 function refreshPrev() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; if (b.dataset.demo) { app.innerHTML = V.rxset(); after(); return; } b.innerHTML = sheetHtml(sheetData(b.dataset.k, S.note, S.visit), b.dataset.k === 'ape' ? 'A4' : 'A5'); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }, 250); }
 async function addStaff() {
-  const name = $('#nsName').value.trim(), email = $('#nsEmail').value.trim(), pw = $('#nsPw').value, role = $('#nsRole').value;
+  const name = $('#nsName').value.trim(), titles = ($('#nsTitles') || {}).value ? $('#nsTitles').value.trim() : '', email = $('#nsEmail').value.trim(), pw = $('#nsPw').value, role = $('#nsRole').value;
   if (!name || !email || pw.length < 8) return toast('Type the name, email and a password of at least 8 characters');
   try {
     const uid = await db.createAccount(email, pw);
-    await db.set('staff', uid, { name, email, role, admin: false, active: true, clinics: [S.clinicId].filter(Boolean), spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp() }, false);
+    await db.set('staff', uid, { name, titles, email, role, admin: false, active: true, clinics: [S.clinicId].filter(Boolean), spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', ownEmr: false, created: stamp() }, false);
     toast('Added. Give ' + name + ' the email and password; they can change the password later.'); render();
   } catch (e) { fail(e); }
 }
@@ -1055,7 +1076,7 @@ document.addEventListener('input', e => {
   if (t.id === 'ciTime') { S.ci.time = t.value; return; }
   if (t.id === 'wq') { S.q = t.value; searchPatients(t.value, $('#wres'), 'sel'); }
   else if (t.id === 'pq') { S.q = t.value; searchPatients(t.value, $('#pres'), 'open'); }
-  else if (t.dataset.ds) { clearTimeout(t._t); S.me[t.dataset.ds] = t.value; t._t = setTimeout(() => db.set('staff', S.me.id, { [t.dataset.ds]: t.value }).catch(fail), 600); refreshPrevDemo(); }
+  else if (t.dataset.ds) { clearTimeout(t._t); if (t.dataset.ds === 'name' && (S.me.titles == null || S.me.titles === '') && titlesOf(S.me)) { S.me.titles = titlesOf(S.me); db.set('staff', S.me.id, { titles: S.me.titles }).catch(fail); } S.me[t.dataset.ds] = t.value; t._t = setTimeout(() => db.set('staff', S.me.id, { [t.dataset.ds]: t.value }).catch(fail), 600); refreshPrevDemo(); }
   else if (t.dataset.cf) { clearTimeout(t._t); t._t = setTimeout(() => db.set('clinics', t.dataset.cf, { [t.dataset.k]: t.value }).catch(fail), 600); }
 });
 function refreshPrevDemo() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; const nb = document.createElement('div'); nb.innerHTML = V.rxset(); const src = nb.querySelector('#livePrev'); if (src) { b.innerHTML = src.innerHTML; fit(b); } }, 250); }
@@ -1078,7 +1099,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'sigfile' && t.files[0]) loadImg(t.files[0]).then(img => saveSig(S.me.id, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
   else if (t.id === 'rsFile' && t.files[0]) { rsPick(t.files[0]); t.value = ''; }
   else if (t.dataset.sigfor && t.files[0]) loadImg(t.files[0]).then(img => saveSig(t.dataset.sigfor, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
-  else if (t.dataset.staff) { const k = t.dataset.k, val = t.type === 'checkbox' ? t.checked : t.value; db.set('staff', t.dataset.staff, { [k]: val }).catch(fail); }
+  else if (t.dataset.staff) { const k = t.dataset.k, val = t.type === 'checkbox' ? t.checked : t.value.trim(), o = staffById(t.dataset.staff) || {}, up = { [k]: val }; if (k === 'name') { if (!val) return toast('The name cannot be blank'); if ((o.titles == null || o.titles === '') && titlesOf(o)) up.titles = titlesOf(o); } db.set('staff', t.dataset.staff, up).catch(fail); }
   else if (t.dataset.staffclinic) { const s = staffById(t.dataset.staffclinic), set = new Set(s.clinics || []); t.checked ? set.add(t.dataset.c) : set.delete(t.dataset.c); db.set('staff', s.id, { clinics: [...set] }).catch(fail); }
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
