@@ -686,7 +686,8 @@ V.settings = () => {
   return `<div class="head"><div><h1>Settings</h1><div class="mute">Display choices are saved on this device only. Printed papers always keep the HappyHearts red.</div></div></div>
   <div class="card"><h2>Mode</h2><div class="thopts">${opt('light', 'Light', 'White background (default)')}${opt('dark', 'Dark', 'Easy on the eyes at night')}${opt('auto', 'Auto', 'Follows this device')}</div></div>
   <div class="card"><h2>Colour</h2><p class="mute" style="margin-top:0">Used for buttons, tabs and highlights.</p><div class="accs">${ACCENTS.map(([v, l, hex]) => `<button class="acc${ac === v ? ' on' : ''}" data-act="set-accent" data-v="${v}" aria-pressed="${ac === v}"><span style="background:${hex}"></span>${l}</button>`).join('')}</div></div>
-  ${isDoc() ? '<div class="card"><h2>Rx details and e-signature</h2><button class="btn" data-view="rxset">Open My Rx &amp; e-signature</button></div>' : ''}`;
+  ${isDoc() ? '<div class="card"><h2>Rx details and e-signature</h2><button class="btn" data-view="rxset">Open My Rx &amp; e-signature</button></div>' : ''}
+  ${DEMO ? '' : `<div class="card"><h2>Switch user</h2><p class="mute" style="margin-top:0">Logged in as <b>${esc(loginName(S.me))}</b> on this device. Log out to let someone else log in here with their name and PIN.</p><button class="btn" data-act="switch-user">Log out of this device</button></div>`}`;
 };
 /* ---------- admin restore: two confirmations + restore passcode ---------- */
 const RS_COLS = ['patients', 'visits', 'notes', 'certs', 'staff', 'clinics', 'queue'];
@@ -1110,6 +1111,7 @@ document.addEventListener('click', e => {
       t.disabled = true; db.changePw(o, n).then(() => db.set('pins', S.me.id, { pin: n, at: stamp() }, false)).then(() => { syncLogin(S.me); closeModal(); toast('PIN changed'); })
         .catch(x => { t.disabled = false; sh(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'The current PIN is wrong.' : errText(x)); }); break; }
     case 'logout': db.signOut(); break;
+    case 'switch-user': if (confirm('Log out ' + loginName(S.me) + ' on this device?\n\nTo log in again you need the name and 6-digit PIN.')) { if (S.view === 'consult') saveNote(); db.signOut(); } break;
     case 'open': openVisit(t.dataset.vid); break;
     case 'owndone': db.set('visits', t.dataset.vid, { status: 'done', finished: stamp() }).catch(fail); toast('Marked done'); break;
     case 'hv': S.hv = t.dataset.vid === S.vid ? null : t.dataset.vid; render(); break;
