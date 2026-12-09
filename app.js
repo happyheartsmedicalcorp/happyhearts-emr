@@ -10,20 +10,50 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const DRUGS = [['Amlodipine', '5 mg tablet', '1 tab once a day', '30'], ['Losartan', '50 mg tablet', '1 tab once a day', '30'], ['Metoprolol tartrate', '50 mg tablet', '1 tab twice a day', '60'], ['Carvedilol', '6.25 mg tablet', '1 tab twice a day', '60'], ['Bisoprolol', '5 mg tablet', '1 tab once a day', '30'], ['Atorvastatin', '40 mg tablet', '1 tab at bedtime', '30'], ['Rosuvastatin', '20 mg tablet', '1 tab at bedtime', '30'], ['Aspirin', '80 mg tablet', '1 tab once a day after lunch', '30'], ['Clopidogrel', '75 mg tablet', '1 tab once a day', '30'], ['Furosemide', '40 mg tablet', '1 tab once a day in the morning', '30'], ['Spironolactone', '25 mg tablet', '1 tab once a day', '30'], ['Metformin', '500 mg tablet', '1 tab twice a day after meals', '60'], ['Sodium bicarbonate', '650 mg tablet', '1 tab three times a day', '90'], ['Calcium carbonate', '500 mg tablet', '1 tab three times a day with meals', '90'], ['Ferrous sulfate + Folic acid', 'tablet', '1 tab once a day', '30'], ['Paracetamol', '500 mg tablet', '1 tab every 4 hours as needed for pain or fever', '20'], ['Celecoxib', '200 mg capsule', '1 cap twice a day after meals', '14'], ['Mefenamic acid', '500 mg capsule', '1 cap three times a day after meals as needed for pain', '15'], ['Tranexamic acid', '500 mg capsule', '1 cap three times a day', '15'], ['Amoxicillin', '500 mg capsule', '1 cap three times a day for 7 days', '21'], ['Co-amoxiclav', '625 mg tablet', '1 tab twice a day for 7 days', '14'], ['Cefuroxime', '500 mg tablet', '1 tab twice a day for 7 days', '14'], ['Cefalexin', '500 mg capsule', '1 cap four times a day for 7 days', '28'], ['Ciprofloxacin', '500 mg tablet', '1 tab twice a day for 7 days', '14'], ['Omeprazole', '40 mg capsule', '1 cap once a day before breakfast', '14'], ['Ketorolac', '10 mg tablet', '1 tab every 6 hours as needed for pain (max 5 days)', '10']];
 const S2 = ['morphine', 'oxycodone', 'fentanyl', 'pethidine', 'methylphenidate', 'diazepam', 'alprazolam', 'clonazepam', 'lorazepam', 'midazolam', 'phenobarbital', 'zolpidem', 'ketamine', 'nalbuphine'];
 const LABS = [['Hematology', ['CBC with platelet count', 'Blood typing (ABO/Rh)', 'ESR', 'Bleeding & clotting time']], ['Blood chemistry', ['FBS', 'RBS', 'HbA1c', '75 g OGTT', 'BUN', 'Creatinine', 'Uric acid (BUA)', 'Lipid profile', 'SGPT (ALT)', 'SGOT (AST)', 'Sodium', 'Potassium', 'Chloride', 'Total calcium', 'Magnesium', 'Phosphorus', 'Albumin', 'Total protein', 'Bilirubin (total / direct)', 'Alkaline phosphatase']], ['Clinical microscopy', ['Urinalysis', 'Fecalysis', 'Fecal occult blood test', 'Urine albumin / creatinine ratio']], ['Serology & others', ['HBsAg screening', 'Pregnancy test (urine)', 'Dengue NS1 / IgG / IgM']]];
-/* how each test is sent to the HappyHearts Lab app: a lab test code, or the name of an "Other tests" template there */
-const LAB_KEY = { 'CBC with platelet count': 'cbc', 'Blood typing (ABO/Rh)': 'abo', 'Urinalysis': 'ua', 'Fecalysis': 'fa', 'Fecal occult blood test': 'fobt', 'Urine albumin / creatinine ratio': 'uacr' };
-const LAB_OTHER = { 'ESR': 'ESR', 'Bleeding & clotting time': 'Bleeding & Clotting Time', 'HBsAg screening': 'HBsAg Screening', 'Pregnancy test (urine)': 'Pregnancy Test', 'Dengue NS1 / IgG / IgM': 'Dengue Duo' };
 const FASTING = ['FBS', 'Lipid profile', '75 g OGTT'];
-/* lab packages come from HappyHearts Main's Price List (same names, so the Main draft finds the price) */
-let PK = (() => { try { return JSON.parse(localStorage.getItem('hhPk') || '[]'); } catch (e) { return []; } })(), pkAt = 0;
-const isPk = x => PK.some(p => p.name === x);
-const chemLike = x => /chem|lipid|fbs|sugar|kidney|liver|blood|bua|creat|sgpt|sgot/i.test(x);
-async function loadPk() {
-  if (Date.now() - pkAt < 10 * 60000 || !navigator.onLine) return;
-  pkAt = Date.now();
-  try { const l = await lab('emr_main_packages', {}, 1); if (Array.isArray(l)) { PK = l; try { localStorage.setItem('hhPk', JSON.stringify(l)); } catch (e) { } if (S.view === 'consult') render(); } } catch (e) { pkAt = 0; console.warn('packages', e); }
+/* Lab & imaging: everything comes from HappyHearts Main's Price List (same names and IDs, so reception's form fills in exactly).
+   The basic checklist is matched to Main's names; everything else is found with the search box. */
+const BASIC_LAB = [['CBC', /\bcbc\b|complete blood count/i], ['Urinalysis', /urinalysis|^ua\b/i], ['Fecalysis', /fecalysis|^fa\b|stool exam/i], ['FBS', /\bfbs\b|fasting blood sugar/i],
+  ['HbA1c', /hba1c|\ba1c\b/i], ['Lipid Profile', /lipid/i], ['Creatinine', /creatinine/i], ['BUN', /\bbun\b|urea nitrogen/i], ['Uric Acid', /uric|\bbua\b/i],
+  ['SGPT (ALT)', /sgpt|\balt\b/i], ['SGOT (AST)', /sgot|\bast\b/i], ['Potassium', /potassium/i]];
+const BASIC_IMG = [['Chest X-ray PA', /chest|cxr/i], ['ECG 12-lead', /\becg\b|\bekg\b|12.?lead/i], ['2D Echo', /2d.?echo/i], ['Whole Abdomen Ultrasound', /whole.?abd/i]];
+let CAT = (() => { try { return JSON.parse(localStorage.getItem('hhCat') || '[]'); } catch (e) { return []; } })(), catAt = 0;
+async function loadCat(force) {
+  if (!force && (Date.now() - catAt < 10 * 60000 || !navigator.onLine)) return;
+  if (!DEMO && !(S.links && S.links.mainKey)) return;
+  catAt = Date.now();
+  try { const l = await main('catalog', {}, 1); if (Array.isArray(l)) { const ch = JSON.stringify(l) !== JSON.stringify(CAT); CAT = l; try { localStorage.setItem('hhCat', JSON.stringify(l)); } catch (e) { } if (ch && S.view === 'consult' && S.tab === 'lab') render(); } } catch (e) { catAt = 0; console.warn('catalog', e); }
 }
-const KIND = { rx: 'Prescription', lab: 'Lab request', mc: 'Medical certificate', ape: 'APE / medical exam form' };
+const catBy = name => { const k = String(name || '').toLowerCase().trim(); return CAT.find(x => x.name.toLowerCase() === k) || null; };
+/* the basic list, using Main's own name when it is in the Price List */
+function basicItems(list, type) {
+  return list.map(([label, re]) => {
+    const c = CAT.filter(x => x.type === type && !x.pkg && re.test(x.name)).sort((a, b) => (type === 'Procedure' && /chest/i.test(label) ? (/\bpa\b/i.test(b.name) - /\bpa\b/i.test(a.name)) : 0) || a.name.length - b.name.length)[0];
+    return c ? { name: c.name, id: c.id, notes: c.notes || '' } : { name: label, id: '', notes: '' };
+  });
+}
+const OLD_LABS = new Set(LABS.flatMap(x => x[1]));
+/* pkg = package, img = imaging / ECG / procedure, lab = laboratory */
+function labKind(name) {
+  const c = catBy(name);
+  if (c) return c.pkg ? 'pkg' : c.type === 'Procedure' ? 'img' : 'lab';
+  if (OLD_LABS.has(name)) return 'lab';
+  return BASIC_IMG.some(([l, re]) => re.test(name)) || /x-?ray|ultrasound|utz|echo|ecg|ct scan|mri/i.test(name) ? 'img' : 'lab';
+}
+function catSearch(q) {
+  const t = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); if (!t.length) return [];
+  return CAT.filter(x => { const h = (x.name + ' ' + (x.aliases || '') + ' ' + (x.group || '')).toLowerCase(); return t.every(w => h.includes(w)); })
+    .sort((a, b) => (a.name.toLowerCase().startsWith(t[0]) ? 0 : 1) - (b.name.toLowerCase().startsWith(t[0]) ? 0 : 1) || a.name.length - b.name.length).slice(0, 12);
+}
+/* Plan, filled by itself from the lab & imaging request, the Rx and the follow-up date */
+function autoPlan(x) {
+  const labs = (x.labs || []).concat(x.labOther ? [x.labOther] : []), meds = (x.rx || []).filter(r => String(r.g || '').trim()), L = [];
+  if (labs.length) L.push('Labs: ' + labs.join(', '));
+  if (meds.length) { L.push('Meds:'); meds.forEach(r => L.push('  ' + [r.g + (r.b ? ' (' + r.b + ')' : ''), r.f].filter(Boolean).join(' ') + (r.s ? ' – ' + r.s : '') + (r.q ? ' #' + r.q : ''))); }
+  if (x.fu) L.push('Advised follow-up on ' + fdate(x.fu) + '.');
+  return L.join('\n');
+}
+const KIND = { rx: 'Prescription', lab: 'Lab & imaging request', mc: 'Medical certificate', ape: 'APE / medical exam form' };
 /* Annual / pre-employment physical exam (HappyHearts Company APE form) */
 const APE_PMH = ['Hypertension', 'Diabetes', 'Heart disease', 'Asthma / lung disease', 'Tuberculosis', 'Kidney disease', 'Seizures', 'Surgery / hospitalization'];
 const APE_SYS = [['gen', 'General appearance'], ['skin', 'Skin and extremities'], ['head', 'Head, scalp'], ['eyes', 'Eyes'], ['ears', 'Ears'], ['nose', 'Nose'], ['mouth', 'Mouth, throat'],
@@ -60,7 +90,8 @@ function errText(e) {
   if (/weak-password/.test(c)) return 'Password must be at least 6 characters.';
   if (/permission-denied|insufficient permissions/i.test(c)) return 'Your account is not allowed to do that.';
   if (/BAD_ACTION/.test(c)) return 'HappyHearts Lab did not understand the request. Check the Lab web app address in Staff & clinic, and that the Lab was deployed as a New version after the update.';
-  if (/NOLINK/.test(c)) return 'The link to HappyHearts Lab / Main is not set yet (Staff & settings).';
+  if (/NOLINK/.test(c)) return 'The link to HappyHearts Lab is not set yet (Staff & clinic → Link).';
+  if (/NOMAIN/.test(c)) return 'The link to HappyHearts Main is not set yet (Staff & clinic → Link).';
   if (/Failed to fetch|NetworkError|network/i.test(c)) return 'No internet. Try again when online.';
   return String(c).replace(/^Error:\s*/, '');
 }
@@ -91,7 +122,7 @@ const short = d => d ? 'Dr. ' + baseName(d).split(/\s+/).slice(-1)[0] : '';
 const vmini = vt => { vt = vt || {}; return VIT.filter(([k]) => vt[k]).map(([k, l]) => l + ' ' + esc(vt[k])).join(' · ') || 'No vitals yet'; };
 
 /* ---------------- state ---------------- */
-const S = { ci: {}, user: null, me: null, staff: [], clinics: [], links: {}, clinicId: '', view: 'today', q: '', sel: null, booted: false,
+const S = { dst: {}, ci: {}, user: null, me: null, staff: [], clinics: [], links: {}, clinicId: '', view: 'today', q: '', sel: null, booted: false,
   today: [], earlier: [], qNew: [], qDay: [], vid: null, visit: null, note: null, hist: [], scans: [], hv: null, tab: 'soap', qf: 'new', pt: null, ptVisits: [], labRes: null };
 const SUB = {};
 const sub = (k, un) => { if (SUB[k]) SUB[k](); SUB[k] = un; };
@@ -118,15 +149,41 @@ async function lab(action, payload, bg) {
   if (!j.ok) throw new Error(j.error === 'BAD_KEY' ? 'HappyHearts Lab did not accept the EMR key (Staff & settings).' : j.error);
   return j.data;
 }
+/* HappyHearts Main, directly: patients of the day, patient numbers, the Price List, lab & imaging requests */
+async function main(action, payload, bg) {
+  if (!bg) return busy(main(action, payload, true));
+  if (DEMO) return demoMain(action, payload || {});
+  const url = S.links.mainUrl, key = S.links.mainKey;
+  if (!url || !key) throw new Error('NOMAIN');
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'registry', args: [key, action, payload || {}] }) }); }
+  catch (e) { throw new Error('Could not reach HappyHearts Main. Check the internet and try again.'); }
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error === 'BAD_KEY' ? 'HappyHearts Main did not accept the EMR key (Staff & clinic → Link).' : 'HappyHearts Main: ' + j.error);
+  return j.result;
+}
+function demoMain(action, p) {
+  const k = 'hhemr-demo-main'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], drafts: {} }; } catch (e) { R = { n: 200, list: [], drafts: {} }; }
+  const put = () => localStorage.setItem(k, JSON.stringify(R));
+  if (action === 'ping') return { ok: true, by: 'Clinic EMR (demo)' };
+  if (action === 'catalog') return [['L1', 'CBC', 'Lab', 'Hematology'], ['L2', 'Urinalysis', 'Lab', 'Clinical Microscopy'], ['L3', 'Fecalysis', 'Lab', 'Clinical Microscopy'], ['L4', 'FBS', 'Lab', 'Chemistry'], ['L5', 'HbA1c', 'Lab', 'Chemistry'],
+    ['L6', 'Lipid Profile', 'Lab', 'Chemistry'], ['L7', 'Creatinine', 'Lab', 'Chemistry'], ['L8', 'BUN', 'Lab', 'Chemistry'], ['L9', 'Uric Acid (BUA)', 'Lab', 'Chemistry'], ['L10', 'SGPT', 'Lab', 'Chemistry'], ['L11', 'SGOT', 'Lab', 'Chemistry'],
+    ['L12', 'Potassium', 'Lab', 'Chemistry'], ['L13', 'TSH', 'Lab', 'Send-in', 'thyroid'], ['L14', 'FT4', 'Lab', 'Send-in', 'thyroid'], ['L15', 'HBsAg Screening', 'Lab', 'Serology'], ['L16', 'Dengue NS1', 'Lab', 'Serology'],
+    ['K1', 'Chem 5 Package', 'Lab', 'Packages', '', 'FBS, BUN, Creatinine, Uric acid, Cholesterol'], ['K2', 'Executive Package', 'Lab', 'Packages', '', 'CBC, Urinalysis, Chem 10'],
+    ['X1', 'Chest PA', 'Procedure', 'X-ray', 'cxr'], ['X2', 'KUB X-ray', 'Procedure', 'X-ray'], ['E1', 'ECG 12 Leads', 'Procedure', 'ECG'], ['E2', '2D Echo with Doppler', 'Procedure', '2D Echo'],
+    ['U1', 'Whole Abdomen Ultrasound', 'Procedure', 'Ultrasound', 'utz'], ['U2', 'Thyroid Ultrasound', 'Procedure', 'Ultrasound', 'utz']]
+    .map(([id, name, type, group, aliases, notes]) => ({ id, name, type, group, aliases: aliases || '', notes: notes || '', pkg: group === 'Packages', price: 0 }));
+  if (action === 'find') { const q = nkey(p.q); return R.list.filter(x => p.no ? x.no === p.no : q && nkey(x.name).includes(q)); }
+  if (action === 'ensure') { let x = R.list.find(y => nkey(y.name) === nkey(p.name) && y.birthday === p.birthday); if (!x) { x = { no: 'H26-' + (++R.n), name: p.name, birthday: p.birthday, sex: p.sex, contact: p.contact || '' }; R.list.push(x); put(); } return x; }
+  if (action === 'today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', vitals: { bp: '130/85', hr: '88', temp: '36.8', wt: '62' }, items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }, { ref: 'V-DEMO-2', no: '', name: 'REYES, CARLO', sex: 'M', birthday: '1979-11-02', consultNo: 'C26-0013', at: '10:45', vitals: { bp: '120/80' }, items: [{ type: 'Consult', item: 'Consultation – Pedia', doctor: 'Pamela Grace S. Sucaldito-Purugganan, MD' }] }];
+  if (action === 'draft') { R.drafts[p.ref] = 'Pending'; put(); return { id: 'D-' + p.ref, status: 'Pending' }; }
+  if (action === 'draft_cancel') { const st = R.drafts[p.ref] || 'NotFound'; if (st === 'Pending') { R.drafts[p.ref] = 'Withdrawn'; put(); return { status: 'Withdrawn' }; } return { status: st }; }
+  if (action === 'draft_status') return (p.refs || []).filter(r => R.drafts[r]).map(r => ({ ref: r, status: R.drafts[r] }));
+  throw new Error('demo: ' + action);
+}
 function demoLab(action, p) {
   const k = 'hhemr-demo-reg'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], files: {} }; } catch (e) { R = { n: 200, list: [], files: {} }; }
   const put = () => localStorage.setItem(k, JSON.stringify(R));
-  if (action === 'emr_main_packages') return [{ name: 'Chem 5 Package', group: 'Packages', notes: 'FBS, BUN, Creatinine, Uric acid, Cholesterol' }, { name: 'Chem 10 Package', group: 'Packages', notes: 'Chem 5 + Triglycerides, HDL, LDL, SGPT, SGOT' }, { name: 'Executive Package', group: 'Packages', notes: 'CBC, Urinalysis, Chem 10' }];
-  if (action === 'emr_patient_find') { const q = nkey(p.q); return R.list.filter(x => p.no ? x.no === p.no : q && nkey(x.name).includes(q)); }
-  if (action === 'emr_patient_add') { let x = R.list.find(y => nkey(y.name) === nkey(p.name) && y.birthday === p.bday); if (!x) { x = { no: 'H26-' + (++R.n), name: p.name, birthday: p.bday, sex: p.sex, contact: p.contact || '' }; R.list.push(x); put(); } return x; }
-  if (action === 'emr_main_today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', vitals: { bp: '130/85', hr: '88', temp: '36.8', wt: '62' }, items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }, { ref: 'V-DEMO-2', no: '', name: 'REYES, CARLO', sex: 'M', birthday: '1979-11-02', consultNo: 'C26-0013', at: '10:45', vitals: { bp: '120/80' }, items: [{ type: 'Consult', item: 'Consultation – Pedia', doctor: 'Pamela Grace S. Sucaldito-Purugganan, MD' }] }];
-  if (action === 'emr_request') return { ref: p.ref, pno: p.patient.pno, status: 'Pending' };
-  if (action === 'emr_cancel') return { ref: p.ref, cancelled: true };
   if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Pending', pending: ['CBC'], results: [] }));
   if (action === 'emr_scan_upload') { const id = 'f' + Date.now(); try { R.files[id] = { mime: p.mime, b64: p.b64 }; put(); } catch (e) {} return { fileId: id }; }
   if (action === 'emr_scan_get') { const f = R.files[p.fileId]; if (!f) throw new Error('File not found'); return { name: 'scan', mime: f.mime, b64: f.b64 }; }
@@ -141,10 +198,10 @@ function matchDoctor(name) {
 }
 let mainBusy = false;
 async function mainSync() {
-  if (mainBusy || !S.me || isDoc() || !S.booted || !navigator.onLine || (!DEMO && !S.links.key)) return;
+  if (mainBusy || !S.me || isDoc() || !S.booted || !navigator.onLine || (!DEMO && !S.links.mainKey)) return;
   mainBusy = true;
   try {
-    const list = await lab('emr_main_today', { date: today() }, 1), pend = [];
+    const list = await main('today', { date: today() }, 1), pend = [];
     for (const r of list || []) {
       const docs = {};
       (r.items || []).forEach(i => { const d = matchDoctor(i.doctor); const k = d ? d.id : '?' + i.doctor; (docs[k] = docs[k] || { d, doctor: i.doctor, items: [] }).items.push(i.item || i.type); });
@@ -177,11 +234,11 @@ const mainPendHtml = () => { const L = S.mainPend || []; return `<div id="mainPe
 setInterval(mainSync, 60000);
 /* new patients made offline wait for their H number; this fills it in once online */
 async function resolvePending() {
-  if (!S.me || !navigator.onLine || (!DEMO && !S.links.key)) return;
+  if (!S.me || !navigator.onLine || (!DEMO && !S.links.mainKey)) return;
   try {
     const list = await db.find('patients', [['pending', '==', true]], 10);
     for (const p of list) {
-      const r = await lab('emr_patient_add', { name: regName(p), sex: p.sex, bday: p.bday, contact: p.contact || '' }, 1);
+      const r = await main('ensure', { name: regName(p), sex: p.sex, birthday: p.bday, contact: p.contact || '', by: 'EMR' }, 1);
       await db.set('patients', p.id, { no: r.no, pending: false });
       const vs = await db.find('visits', [['pid', '==', p.id]]);
       vs.forEach(v => db.set('visits', v.id, { pno: r.no }));
@@ -202,10 +259,11 @@ function sheetHtml(D, size) {
     body = `<ol class="its">${items.map(r => `<li><span class="q">${r.q ? '#' + esc(r.q) : ''}</span><b>${esc(r.g)}</b>${r.b ? ' (' + esc(r.b) + ')' : ''} ${esc(r.f)}<div class="sg">Sig: ${esc(r.s)}</div></li>`).join('') || '<li style="list-style:none;color:#999">No medicines</li>'}</ol>${D.rxNote ? `<div class="sx">${br(D.rxNote)}</div>` : ''}${s2 ? `<div class="sx"><i>${s2} regulated drug(s) written separately on the DOH special prescription form.</i></div>` : ''}`;
     left = `<div><b>Follow-up on:</b> ${D.fu ? esc(fdate(D.fu)) : '<span class="ul" style="min-width:32mm">&nbsp;</span>'}</div>`;
   } else if (D.kind === 'lab') {
-    const got = new Set(D.labs || []), fast = FASTING.some(x => got.has(x));
-    const known = new Set(LABS.flatMap(x => x[1])), pk = [...got].filter(x => !known.has(x));
-    const g = (pk.length ? '<h4>Packages</h4>' + pk.map(x => `<div>&#9745; ${esc(x)}</div>`).join('') : '') + LABS.map(([n, ts]) => { const t = ts.filter(x => got.has(x)); return t.length ? `<h4>${n}</h4>` + t.map(x => `<div>&#9745; ${esc(x)}</div>`).join('') : ''; }).join('');
-    title = '<div class="lt">LABORATORY REQUEST</div>';
+    const meta = (D.labMeta && D.labMeta.length ? D.labMeta : (D.labs || []).map(x => ({ n: x, k: labKind(x) })));
+    const fast = meta.some(m => FASTING.includes(m.n) || /\bfbs\b|fasting|lipid|ogtt|chem\s*\d/i.test(m.n));
+    const sec = (h, k) => { const t = meta.filter(m => m.k === k); return t.length ? `<h4>${h}</h4>` + t.map(m => `<div>&#9745; ${esc(m.n)}</div>`).join('') : ''; };
+    const g = sec('Packages', 'pkg') + sec('Laboratory', 'lab') + sec('Imaging &amp; ECG', 'img');
+    title = '<div class="lt">LABORATORY &amp; IMAGING REQUEST</div>';
     body = `<div class="lg">${g || '<div style="color:#999">No tests selected</div>'}${D.labOther ? `<h4>Others</h4><div>${br(D.labOther)}</div>` : ''}</div>${D.a ? `<div class="sx"><b>Clinical impression:</b> ${esc(D.a)}</div>` : ''}${fast ? '<div class="sx"><b>Note:</b> Please fast for 8–10 hours before the blood extraction (water is allowed).</div>' : ''}`;
   } else if (D.kind === 'ape') {
     return apeSheet(D);
@@ -289,7 +347,7 @@ function sheetData(kind, n, v, doctor) {
     doctor: { uid: d.id || '', name: baseName(d), titles: titlesOf(d), spec: d.spec || '', sub: d.sub || '', prc: d.prc || '', ptr: d.ptr || '', s2: d.s2 || '', sig: d.sig || '' },
     clinic: { name: c.name, addr: c.addr, phone: c.phone },
     rx: kind === 'rx' ? clone((n.rx || []).filter(r => String(r.g || '').trim())) : [], rxNote: kind === 'rx' ? n.rxNote || '' : '', fu: kind === 'rx' ? n.fu || '' : '',
-    labs: kind === 'lab' ? clone(n.labs || []) : [], labOther: kind === 'lab' ? n.labOther || '' : '', a: kind === 'lab' ? n.a || '' : '',
+    labs: kind === 'lab' ? clone(n.labs || []) : [], labMeta: kind === 'lab' ? (n.labs || []).map(x => { const c = catBy(x); return { n: x, k: labKind(x), id: c ? c.id : '' }; }) : [], labOther: kind === 'lab' ? n.labOther || '' : '', a: kind === 'lab' ? n.a || '' : '',
     mc: kind === 'mc' ? { ...clone(n.mc || {}), dx: mcDx(n) || '', rem: (n.mc || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '',
     ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null };
 }
@@ -483,12 +541,12 @@ function searchPatients(q, el, mode) {
   if (k.length < 2 && !/^H\d/.test(raw)) { el.innerHTML = '<div class="hint">Type at least 2 letters of the surname.</div>'; return; }
   const n = ++sqN;
   sqT = setTimeout(async () => {
-    let local = [], main = [], mainErr = '';
+    let local = [], mainList = [], mainErr = '';
     try { local = /^H\d{2}-\d+$/.test(raw) ? await db.find('patients', [['no', '==', raw]], 10) : await db.find('patients', [['key', '>=', k], ['key', '<=', k + '']], 10); } catch (e) { console.warn(e); }
-    try { main = await lab('emr_patient_find', /^H\d{2}-\d+$/.test(raw) ? { no: raw } : { q }, 1); } catch (e) { mainErr = errText(e); }
+    try { mainList = await main('find', /^H\d{2}-\d+$/.test(raw) ? { no: raw } : { q }, 1); } catch (e) { mainErr = errText(e); }
     if (n !== sqN) return;
     const have = new Set(local.map(p => p.no).filter(Boolean));
-    const extra = (main || []).filter(r => !have.has(r.no));
+    const extra = (mainList || []).filter(r => !have.has(r.no));
     const btn = (id, label) => `<button class="btn sm${mode === 'open' ? '' : ' pri'}" data-act="${mode === 'open' ? 'open-pt' : 'sel'}" data-pid="${id}">${label}</button>`;
     el.innerHTML = local.map(p => `<div class="row"><div class="who"><b>${esc(pname(p))}</b><small class="mute">${p.no ? esc(p.no) : 'number pending'} · ${age(p.bday)} / ${esc(p.sex)}${p.allergies ? ' · <span style="color:var(--red)">Allergy: ' + esc(p.allergies) + '</span>' : ''}</small></div>${btn(p.id, mode === 'open' ? 'Open' : 'Select')}</div>`).join('') +
       extra.map((r, i) => `<div class="row"><div class="who"><b>${esc(r.name)}</b><small class="mute">${esc(r.no)} · ${r.birthday ? age(r.birthday) : '?'} / ${esc(r.sex || '?')} · from HappyHearts Main</small></div><button class="btn sm${mode === 'open' ? '' : ' pri'}" data-act="from-main" data-i="${i}" data-mode="${mode || ''}">${mode === 'open' ? 'Open' : 'Select'}</button></div>`).join('') +
@@ -508,13 +566,14 @@ async function fromMain(r) {
 }
 
 V.queue = () => {
+  setTimeout(() => draftStatus(), 50);
   const seen = new Set(), all = [...S.qNew, ...S.qDay].filter(q => !seen.has(q.id) && seen.add(q.id) && q.status !== 'deleted');
   const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
   const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
   const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
-    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? `<span class="chip ok">Sent to HappyHearts Lab</span><button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>` : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to HappyHearts Lab</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost" data-act="q-del" data-qid="${q.id}" style="color:var(--red)">Delete</button>`}</div></td></tr>`;
-  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab request, click <b>Send to HappyHearts Lab</b> only when the patient confirms the tests will be done here.</div></div></div>
+    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '<span class="chip ok">Paid at reception ✓</span>' : `<span class="chip warn">Waiting at reception</span><button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost" data-act="q-del" data-qid="${q.id}" style="color:var(--red)">Delete</button>`}</div></td></tr>`;
+  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> only when the patient confirms it will be done at HappyHearts; reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
   <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
 
@@ -539,14 +598,15 @@ V.consult = () => {
   const vt = `<div class="vt">${h.slice(0, 3).map(tabBtn).join('')}${more.length ? `<select data-act-sel="hv" class="${more.includes(cur) ? 'on' : ''}" aria-label="Visit 4 and later"><option value="">Visit 4+ (${more.length})</option>${more.map(x => `<option value="${x.id}"${x.id === cur.id ? ' selected' : ''}>Visit ${h.indexOf(x) + 1} · ${esc(fdate(x.date))}</option>`).join('')}</select>` : ''}${ti >= 3 ? tabBtn(n, ti) : ''}</div>`;
   const head = `<div class="head"><div><h1>${esc(v.pname)}</h1><div class="mute">${v.pno ? esc(v.pno) : 'number pending'} · ${age(v.pbday)} yrs / ${v.psex === 'M' ? 'Male' : 'Female'} · ${esc(cl(v.clinicId).name)}</div></div><div class="acts"><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a><button class="btn" data-act="close-consult">Save &amp; back</button></div></div>${v.pallergies ? `<div class="alert">Allergy: ${esc(v.pallergies)}</div>` : ''}`;
   if (cur.id !== n.id) return head + vt + pastVisit(cur, ci);
-  const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab request', (n.labs || []).length || n.labOther], ['scan', 'Lab results', S.scans.length], ['mc', 'Medical certificate', (n.mc || {}).rem || (n.sent || {}).mc], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
+  const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab & imaging', (n.labs || []).length || n.labOther], ['scan', 'Lab results', S.scans.length], ['mc', 'Medical certificate', (n.mc || {}).rem || (n.sent || {}).mc], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
   return head + vt + `<div class="st">${T.map(([k, l, dot]) => `<button data-act="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}${dot ? '<span class="dot"></span>' : ''}</button>`).join('')}</div>` + (P[S.tab] || P.soap)(n, v);
 };
-const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts Lab on ${esc(q.labSentAt || '')}. Results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts Lab. The secretary does this when the patient confirms they will have the tests here.</small>'; };
+const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts reception on ${esc(q.labSentAt || '')}. Lab results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts yet. The secretary does this when the patient confirms it will be done here.</small>'; };
 const qChip = x => !x ? '' : x === 'new' ? '<span class="chip warn">In print queue</span>' : '<span class="chip ok">Printed</span>';
 const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to print queue</span>' : '';
 const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>${sentState(n, k)}</div><small class="mute">${label}</small>`;
 const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
+const autoPlanBox = n => { const t = autoPlan(n); return `<div class="autoplan">${t ? `<pre>${esc(t)}</pre>` : '<span class="mute">Labs, medicines and the follow-up date appear here by themselves once you fill in the Lab &amp; imaging and Prescription tabs.</span>'}</div>`; };
 const P = {};
 P.soap = n => {
   const fld = (k, ph) => `<textarea data-f="${k}" placeholder="${ph}">${esc(n[k])}</textarea>`;
@@ -555,7 +615,7 @@ P.soap = n => {
   <div class="soap"><b>S</b><div><h3>Subjective</h3><small class="mute">Chief complaint, history of present illness</small>${fld('s', 'e.g. Headache and nape pain for 3 days, no chest pain…')}</div></div>
   <div class="soap"><b>O</b><div><h3>Objective</h3><small class="mute">Vitals from the secretary (you can correct them), then your exam</small><div class="vit" style="margin:8px 0">${VIT.map(([k, l, ph]) => `<label class="f">${l}<input data-vv="${k}" value="${esc((n.vitals || {})[k])}" placeholder="${ph}" inputmode="decimal"></label>`).join('')}</div>${fld('o', 'Physical exam findings')}</div></div>
   <div class="soap"><b>A</b><div><h3>Assessment</h3><small class="mute">Diagnosis. This also fills the medical certificate.</small><textarea data-f="a" style="min-height:52px" placeholder="e.g. Hypertension, stage 2">${esc(n.a)}</textarea></div></div>
-  <div class="soap"><b>P</b><div><h3>Plan</h3>${fld('p', 'Plan, advice, follow-up')}<div class="acts" style="margin-top:8px"><button class="btn sm" data-act="tab" data-t="lab">Request labs →</button><button class="btn sm" data-act="tab" data-t="rx">Prescribe →</button><button class="btn sm" data-act="tab" data-t="mc">Medical certificate →</button><button class="btn sm" data-act="tab" data-t="ape">APE form →</button><button class="btn sm" data-act="tab" data-t="pf">Finish →</button></div></div></div></div>
+  <div class="soap"><b>P</b><div><h3>Plan</h3>${autoPlanBox(n)}${fld('p', 'Advice, diet, other plans (the labs, meds and follow-up above fill in by themselves)')}<div class="acts" style="margin-top:8px"><button class="btn sm" data-act="tab" data-t="lab">Request lab / imaging →</button><button class="btn sm" data-act="tab" data-t="rx">Prescribe →</button><button class="btn sm" data-act="tab" data-t="mc">Medical certificate →</button><button class="btn sm" data-act="tab" data-t="ape">APE form →</button><button class="btn sm" data-act="tab" data-t="pf">Finish →</button></div></div></div></div>
   <div class="sticky">${last ? `<div class="card"><h2>Last visit · ${fdate(last.date)}</h2><div class="hist"><small class="mute">Assessment</small><div><b>${esc(last.a || '–')}</b></div></div><div class="hist"><small class="mute">Vitals</small><div>${vmini(last.vitals)}</div></div><div class="hist"><small class="mute">Meds</small><div>${(last.rx || []).filter(r => r.g).map(r => esc(r.g + ' ' + r.f + ' — ' + r.s)).join('<br>') || '–'}</div></div>${(last.labs || []).length || last.labOther ? `<div class="hist"><small class="mute">Labs requested</small><div>${esc((last.labs || []).concat(last.labOther ? [last.labOther] : []).join(', '))}</div></div>` : ''}</div>` : '<div class="card"><h2>First visit</h2><p class="mute" style="margin:0">No earlier visits with you yet.</p></div>'}</div></div>`;
 };
 P.rx = n => {
@@ -567,13 +627,25 @@ P.rx = n => {
   ${sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div>${prevCard('rx', n, 'Rx preview')}</div>`;
 };
 function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
-P.lab = n => (loadPk(), `<div class="split"><div class="card"><h2>Tests to request</h2>
-  ${PK.length ? `<div class="labs"><h3>Packages <small class="mute" style="font-weight:400">(HappyHearts price list)</small></h3>${PK.map(x => `<label class="ck" title="${esc(x.notes || '')}"><input type="checkbox" data-lab="${esc(x.name)}"${(n.labs || []).includes(x.name) ? ' checked' : ''}> ${esc(x.name)}${x.notes ? ` <small class="mute">· ${esc(x.notes)}</small>` : ''}</label>`).join('')}</div>` : ''}
-  <div class="labs">${LABS.map(([g, ts]) => `<h3>${g}</h3>` + ts.map(x => `<label class="ck"><input type="checkbox" data-lab="${esc(x)}"${(n.labs || []).includes(x) ? ' checked' : ''}> ${esc(x)}</label>`).join('')).join('')}</div>
-  <label class="f" style="margin-top:10px">Other tests (outside lab)<input data-f="labOther" value="${esc(n.labOther)}" placeholder="e.g. 2D Echo, ECG, KUB ultrasound"></label>
-  <div class="sec">HAPPYHEARTS LAB</div>
+P.lab = n => {
+  loadCat();
+  const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}${it.notes ? ` <small class="mute">· ${esc(it.notes)}</small>` : ''}</label>`;
+  const pk = CAT.filter(x => x.pkg), bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
+  const shown = new Set([...pk, ...bl, ...bi].map(x => x.name)), extra = sel.filter(x => !shown.has(x));
+  return `<div class="split"><div class="card"><h2>Lab &amp; imaging to request</h2>
+  <div class="labq"><input id="labQ" placeholder="Search all tests and imaging (e.g. TSH, KUB, thyroid ultrasound)" autocomplete="off" aria-label="Search tests and imaging"><div id="labRes"></div></div>
+  ${extra.length ? `<div class="labsel"><h3>Also requested</h3>${extra.map(x => `<span class="chip">${esc(x)}<button class="cx" data-act="lab-rm" data-name="${esc(x)}" aria-label="Remove ${esc(x)}">✕</button></span>`).join('')}</div>` : ''}
+  ${pk.length ? `<div class="labs"><h3>Packages</h3>${pk.map(ck).join('')}</div>` : ''}
+  <div class="labs"><h3>Laboratory</h3>${bl.map(ck).join('')}</div>
+  <div class="labs"><h3>Imaging &amp; ECG</h3>${bi.map(ck).join('')}</div>
+  ${CAT.length ? '' : `<small class="mute">HappyHearts Main's price list is not loaded yet${navigator.onLine ? '' : ' (no internet)'}. Search works once it loads.</small>`}
+  <label class="f" style="margin-top:10px">Others not in the list (typed)<input data-f="labOther" value="${esc(n.labOther)}" placeholder="e.g. a test done only outside"></label>
+  <div class="sec">HAPPYHEARTS</div>
   <div id="labHHstate">${labHHState()}</div>
-  ${sendBar('lab', n, 'Prints the request. If the patient will have the tests at HappyHearts, the secretary sends it to HappyHearts Lab from her print queue.')}</div>${prevCard('lab', n, 'Lab request preview')}</div>`);
+  ${sendBar('lab', n, 'Prints the request. If the patient will have it done at HappyHearts, the secretary sends it to reception from her print queue. Reception collects payment, and Main sends the lab tests to the Lab.')}</div>${prevCard('lab', n, 'Request preview')}</div>`;
+};
+const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs) || [];
+  return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${esc(x.group || (x.type === 'Procedure' ? 'Imaging' : 'Lab'))}${x.pkg ? ' · package' : ''}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts price list. Type it under "Others not in the list".' : 'Price list not loaded yet.'}</div></div>`; };
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
@@ -639,8 +711,8 @@ P.pf = (n, v) => `<div class="split"><div class="card"><h2>Finish consult</h2><p
   <div class="card"><h2>Sent to the secretary</h2>${['rx', 'lab', 'mc'].map(k => `<div class="row"><span>${KIND[k]}</span>${sentState(n, k) || '<span class="chip">Not sent</span>'}</div>`).join('')}</div></div>`;
 function pastVisit(x, num) {
   return `<div class="split"><div class="card"><h2>Visit ${num} · ${fdate(x.date)}</h2>
-  <div class="soap"><b>S</b><div>${br(x.s) || '–'}</div></div><div class="soap"><b>O</b><div><div class="vmini" style="margin-bottom:4px">${vmini(x.vitals)}</div>${br(x.o) || '–'}</div></div><div class="soap"><b>A</b><div><b>${br(x.a) || '–'}</b></div></div><div class="soap"><b>P</b><div>${br(x.p) || '–'}</div></div>
-  ${(x.labs || []).length || x.labOther ? `<div class="sec">LABS REQUESTED</div><div>${esc((x.labs || []).concat(x.labOther ? [x.labOther] : []).join(', '))}</div>` : ''}
+  <div class="soap"><b>S</b><div>${br(x.s) || '–'}</div></div><div class="soap"><b>O</b><div><div class="vmini" style="margin-bottom:4px">${vmini(x.vitals)}</div>${br(x.o) || '–'}</div></div><div class="soap"><b>A</b><div><b>${br(x.a) || '–'}</b></div></div><div class="soap"><b>P</b><div>${autoPlan(x) ? `<pre class="autoplan">${esc(autoPlan(x))}</pre>` : ''}${br(x.p) || (autoPlan(x) ? '' : '–')}</div></div>
+  ${(x.labs || []).length || x.labOther ? `<div class="sec">LAB &amp; IMAGING REQUESTED</div><div>${esc((x.labs || []).concat(x.labOther ? [x.labOther] : []).join(', '))}</div>` : ''}
   ${(x.mc || {}).rem ? `<div class="sec">MEDICAL CERTIFICATE</div><div>${br(x.mc.rem)}</div>` : ''}
   <div class="acts" style="margin-top:14px">${(x.rx || []).some(r => r.g) ? `<button class="btn" data-act="copy-from" data-vid="${x.id}">Copy these meds to today</button>` : ''}${['rx', 'lab', 'mc'].filter(k => k === 'rx' ? (x.rx || []).some(r => r.g) : k === 'lab' ? (x.labs || []).length || x.labOther : (x.mc || {}).rem).map(k => `<button class="btn" data-act="reprint-old" data-kind="${k}" data-vid="${x.id}">Reprint ${KIND[k].toLowerCase()}</button>`).join('')}</div></div>
   <div class="card"><h2>Prescription</h2><div class="prev">${sheetHtml(sheetData('rx', x, S.visit), 'A5')}</div></div></div>`;
@@ -814,9 +886,9 @@ async function exportCsv() {
   const csv = rows => '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
   const pts = [['Patient No.', 'Surname', 'First name', 'Middle name', 'Sex', 'Birthday', 'Contact', 'Address', 'Allergies', 'Added']].concat(
     (out.patients || []).sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first)).map(p => [p.no, p.last, p.first, p.mid, p.sex, p.bday, p.contact, p.addr, p.allergies, p.created]));
-  const vs = [['Date', 'Time', 'Patient No.', 'Patient', 'Doctor', 'Status', 'Own EMR', 'BP', 'HR', 'RR', 'Temp', 'O2 sat', 'Weight', 'Diagnosis', 'Medicines', 'Labs requested', 'Med cert no.']].concat(
+  const vs = [['Date', 'Time', 'Patient No.', 'Patient', 'Doctor', 'Status', 'Own EMR', 'BP', 'HR', 'RR', 'Temp', 'O2 sat', 'Weight', 'Diagnosis', 'Medicines', 'Lab & imaging requested', 'Plan', 'Follow-up', 'Med cert no.']].concat(
     (out.visits || []).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).map(v => { const n = notes[v.id] || {}, vt = { ...(v.vitals || {}), ...(n.vitals || {}) };
-      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), n.mcNo || '']; }));
+      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), [autoPlan(n), n.p || ''].filter(Boolean).join('\n'), n.fu || '', n.mcNo || '']; }));
   saveFile('happyhearts-patients-' + today() + '.csv', csv(pts), 'text/csv');
   setTimeout(() => saveFile('happyhearts-visits-' + today() + '.csv', csv(vs), 'text/csv'), 600);
   if (m) m.innerHTML = `<div class="okn">Two files downloaded: patients (${pts.length - 1}) and visits (${vs.length - 1}). Open them in Excel or Google Sheets.</div>`;
@@ -845,8 +917,11 @@ V.admin = () => {
   <div class="acts"><button class="btn pri" data-act="backup-json">Full backup (.json)</button><button class="btn" data-act="export-csv">Export to Excel (.csv)</button><label class="btn">Restore from backup…<input type="file" id="rsFile" accept=".json,application/json" hidden></label><button class="btn ghost" data-act="rs-pass">${S.rsSet ? 'Change' : 'Set'} restore passcode</button></div>
   <div class="sec">BEFORE GOING LIVE</div><button class="btn ghost" data-act="clear-practice" style="color:var(--red)">Clear practice records…</button><small class="mute" style="display:block">Deletes every patient, visit, note, certificate and print-queue item made while testing. Staff accounts, e-signatures and settings stay. A backup downloads first. Needs the restore passcode.</small>
   <small class="mute">Full backup: every patient, visit, consultation note, certificate and staff profile in one file. Excel export: a patients list and a visits list (with diagnosis) that open in Excel or Google Sheets. Scanned lab results are already in Google Drive.</small><div id="bkMsg"></div></div>
-  <div class="card"><h2>Link to HappyHearts Lab &amp; Main</h2><p class="mute" style="margin-top:0">For patient numbers (from Main), lab requests and results, and scanned results in Google Drive. Make the key in the lab's Apps Script (EmrLink.gs → set EMR_DOCTOR to <b>Clinic EMR</b> → run <b>emrNewKey</b>).</p>
-  <div class="fg"><label class="f">Lab web app address<input id="lkUrl" value="${esc(S.links.url || LAB_URL)}"></label><label class="f">EMR key (HH-…)<input id="lkKey" value="${esc(S.links.key || '')}" autocomplete="off"></label></div>
+  <div class="card"><h2>Link to HappyHearts Main &amp; Lab</h2>
+  <p class="mute" style="margin-top:0"><b>Main</b>: patients of the day and vitals, patient numbers, the price list, and lab &amp; imaging requests to reception. Key: Main's Apps Script → run <b>registryNewKeyEmr</b>.</p>
+  <div class="fg"><label class="f">Main web app address (…/exec)<input id="lkMainUrl" value="${esc(S.links.mainUrl || '')}" autocomplete="off"></label><label class="f">Main key (HHR-…)<input id="lkMainKey" value="${esc(S.links.mainKey || '')}" autocomplete="off"></label></div>
+  <p class="mute"><b>Lab</b>: lab results and scanned results in Google Drive. Key: Lab's Apps Script → EmrLink.gs → run <b>emrNewKey</b>.</p>
+  <div class="fg"><label class="f">Lab web app address (…/exec)<input id="lkUrl" value="${esc(S.links.url || LAB_URL)}"></label><label class="f">Lab key (HH-…)<input id="lkKey" value="${esc(S.links.key || '')}" autocomplete="off"></label></div>
   <div class="acts" style="margin-top:10px"><button class="btn pri" data-act="save-link">Save link</button><button class="btn" data-act="test-link">Test</button></div></div>`;
 };
 
@@ -882,7 +957,7 @@ async function savePt(id, then) {
   const same = await db.find('patients', [['key', '==', data.key], ['bday', '==', data.bday]], 1).catch(() => []);
   if (same.length && !err.dataset.ok) { err.dataset.ok = '1'; return showErr(`${pname(same[0])} (${same[0].no || 'number pending'}) has the same name and birthday. Click Save again only if this is a different person.`); }
   const nid = db.newId('patients'), p = { ...data, no: '', pending: true, created: stamp(), by: S.me.name };
-  try { const r = await lab('emr_patient_add', { name: regName(data), sex: data.sex, bday: data.bday, contact: data.contact }); p.no = r.no; p.pending = false; }
+  try { const r = await main('ensure', { name: regName(data), sex: data.sex, birthday: data.bday, contact: data.contact, by: 'EMR' }); p.no = r.no; p.pending = false; }
   catch (e) { toast('Saved. Patient number will come from Main when online (' + errText(e) + ')'); }
   db.set('patients', nid, p).catch(fail);
   closeModal();
@@ -939,24 +1014,26 @@ function sendQ(k) {
   };
   if (qid) db.get('queue', qid).then(go).catch(() => go(null)); else go(null);
 }
-/* the secretary sends a doctor's lab request to HappyHearts Lab once the patient confirms the tests will be done here */
+/* the secretary sends a doctor's lab & imaging request to HappyHearts reception (Main) once the patient confirms it will be done here.
+   Reception encodes and collects; saving in Main sends the lab tests to the Lab app with this request's reference (for the results here). */
 async function secSendLab(q) {
-  const D = q.sheet, P0 = D.patient || {}, labs = D.labs || [];
-  const known = new Set(LABS.flatMap(x => x[1])), pks = labs.filter(x => !known.has(x));   /* packages from Main's price list */
-  const tests = [...new Set(labs.map(x => LAB_KEY[x] || (LABS[1][1].includes(x) || (pks.includes(x) && chemLike(x)) ? 'chem' : '')).filter(Boolean))];
-  const others = labs.map(x => LAB_OTHER[x]).filter(Boolean), chem = labs.filter(x => LABS[1][1].includes(x));
-  if (pks.some(x => !chemLike(x)) && !tests.includes('chem')) tests.push('chem');
-  if (!tests.length && !others.length) return toast('None of these tests are done at HappyHearts Lab' + (D.labOther ? ' (only: ' + D.labOther + ')' : ''));
-  if (!navigator.onLine) return toast('No internet. Send it to HappyHearts Lab when the clinic is online again.');
+  const D = q.sheet, P0 = D.patient || {}, meta = D.labMeta && D.labMeta.length ? D.labMeta : (D.labs || []).map(x => ({ n: x, id: (catBy(x) || {}).id || '' }));
+  if (!meta.length) return toast('Nothing to send: only "Others" were typed (' + (D.labOther || '') + '). Reception can add them by hand.', 7000);
+  if (!navigator.onLine && !DEMO) return toast('No internet. Send it when the clinic is online again.');
   const v0 = await db.get('visits', q.visitId).catch(() => null);
-  let pno = P0.no || (v0 && v0.pno) || '';   /* no H number yet (e.g. a consult from Main): the lab gets one from Main now */
   const [last, ...rest] = String(P0.name || '').split(',');
-  const res = await lab('emr_request', { ref: q.visitId, patient: { pno, name: regName({ last, first: rest.join(',').replace(/\s+\S\.$/, '') }), sex: P0.sex, bday: P0.bday }, tests, others, labNames: labs.concat(D.labOther ? [D.labOther] : []), physician: (D.doctor || {}).name || '', note: [pks.length ? 'Package: ' + pks.map(x => { const k = PK.find(p => p.name === x); return x + (k && k.notes ? ' (' + k.notes + ')' : ''); }).join(', ') : '', chem.length ? 'Blood chem: ' + chem.join(', ') : '', D.labOther ? 'Also: ' + D.labOther : ''].filter(Boolean).join(' · ') });
-  if (!res || !res.pno) throw new Error('HappyHearts Lab did not answer. Try again.');
-  if (!pno && v0 && v0.pid) { db.set('patients', v0.pid, { no: res.pno, pending: false }).catch(() => {}); (await db.find('visits', [['pid', '==', v0.pid]]).catch(() => [])).forEach(v => db.set('visits', v.id, { pno: res.pno }).catch(() => {})); }
-  await db.set('queue', q.id, { labRef: q.visitId, labSentAt: stamp(), labBy: S.me.name });
-  if (res.joined) toast(res.added && res.added.length ? 'Joined the lab entry already encoded at reception. Ask reception to ADD and collect for: ' + res.added.join(', ') : 'Joined the lab entry already encoded at reception (nothing new to pay).', 9000);
-  else toast('Sent to HappyHearts Lab · ' + res.pno);
+  await main('draft', { ref: q.visitId, no: P0.no || (v0 && v0.pno) || '', name: regName({ last, first: rest.join(',').replace(/\s+\S\.$/, '') }), birthday: P0.bday || '', sex: P0.sex || '',
+    doctor: [(D.doctor || {}).name, (D.doctor || {}).titles].filter(Boolean).join(', '), items: meta.map(m => ({ id: m.id || '', name: m.n })), note: D.labOther ? 'Also: ' + D.labOther : '' });
+  await db.set('queue', q.id, { labRef: q.visitId, labSentAt: stamp(), labBy: S.me.name, labTo: 'main' });
+  S.dst[q.visitId] = 'Pending';
+  toast('Sent to HappyHearts reception. They will see it under "From the clinic EMR".', 6000);
+}
+/* where each sent request is in Main: Pending (waiting at reception), Done (encoded & paid), Withdrawn */
+let dstAt = 0;
+async function draftStatus(force) {
+  if (!force && Date.now() - dstAt < 30000) return; dstAt = Date.now();
+  const refs = [...new Set(S.qNew.concat(S.qDay).filter(q => q.kind === 'lab' && q.labRef).map(q => q.labRef))]; if (!refs.length) return;
+  try { (await main('draft_status', { refs }, 1)).forEach(x => { S.dst[x.ref] = x.status; }); if (S.view === 'queue') render(); } catch (e) { dstAt = 0; }
 }
 /* lab request references for this patient: sent by the secretary (print queue) or, for older visits, by the doctor */
 async function labRefs() {
@@ -1088,7 +1165,8 @@ function doLogin() {
   }
 }
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'fLogin') doLogin(); if (e.target.id === 'fSetup') doSetup(); });
-document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const f = e.target.closest && e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.id === 'fLogin') doLogin(); if (f.id === 'fSetup') doSetup(); if (f.id === 'fDoc') docLoginGo(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Enter') return;
+  if (e.target.id === 'labQ') { e.preventDefault(); const b = $('#labRes .lres button:not([disabled])'); if (b) b.click(); return; } const f = e.target.closest && e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.id === 'fLogin') doLogin(); if (f.id === 'fSetup') doSetup(); if (f.id === 'fDoc') docLoginGo(); });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-view],[data-act]'); if (!t || t.tagName === 'SELECT') return;
   if (document.body.classList.contains('busy')) { e.preventDefault(); return; }   /* still working on the last click */
@@ -1104,7 +1182,7 @@ document.addEventListener('click', e => {
     case 'df': S.df = t.dataset.d; render(); break;
     case 'add-open': S.addOpen = true; render(); setTimeout(() => { const a = $('#addCard'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); const w = $('#wq'); if (w) w.focus({ preventScroll: true }); }, 200); break;
     case 'add-close': S.addOpen = false; S.sel = null; S.q = ''; S.ci = {}; render(); break;
-    case 'main-now': if (!DEMO && !S.links.key) { toast(errText(new Error('NOLINK'))); break; } t.disabled = true; mainBusy = false; busy(mainSync()).then(() => { render(); toast(S.mainErr ? 'HappyHearts Main: ' + S.mainErr : 'Up to date with HappyHearts Main'); }); break;
+    case 'main-now': if (!DEMO && !S.links.mainKey) { toast(errText(new Error('NOLINK'))); break; } t.disabled = true; mainBusy = false; busy(mainSync()).then(() => { render(); toast(S.mainErr ? 'HappyHearts Main: ' + S.mainErr : 'Up to date with HappyHearts Main'); }); break;
     case 'mp-add': { const x = (S.mainPend || [])[+t.dataset.i], d = staffById($(`[data-mpdoc="${t.dataset.i}"]`).value); if (!x || !d) break;
       t.disabled = true; addFromMain(x.r, d, x.items).then(() => { S.mainPend = S.mainPend.filter(y => y !== x); const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }).catch(fail); break; }
     case 'backup-json': backupJson().catch(fail); break;
@@ -1155,12 +1233,18 @@ document.addEventListener('click', e => {
     case 'send': sendQ(t.dataset.k); break;
     case 'q-sendlab': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
       if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Patient confirmed? Click again to send'; break; }
+      if (!DEMO && !S.links.mainKey) { toast(errText(new Error('NOMAIN'))); break; }
       t.disabled = true; secSendLab(q).catch(fail).finally(() => render()); break; }
     case 'q-withdrawlab': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
-      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to withdraw from the lab'; break; }
-      lab('emr_cancel', { ref: q.labRef }).catch(e => { if (errText(e) !== 'NOT_FOUND') throw e; })
-        .then(() => db.set('queue', q.id, { labRef: '', labSentAt: '', labWithdrawn: stamp() })).then(() => toast('Withdrawn from HappyHearts Lab')).catch(fail); break; }
+      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to withdraw'; break; }
+      main('draft_cancel', { ref: q.labRef }).then(r => {
+        if (r.status === 'Done') { S.dst[q.labRef] = 'Done'; render(); return toast('Already encoded and paid at reception. Ask reception to cancel it in Main.', 8000); }
+        delete S.dst[q.labRef];
+        return db.set('queue', q.id, { labRef: '', labSentAt: '', labWithdrawn: stamp() }).then(() => toast('Withdrawn: removed from reception\'s list'));
+      }).catch(fail); break; }
     case 'lab-results': loadLabResults(); break;
+    case 'lab-add': { if (!n) break; const nm = t.dataset.name; n.labs = n.labs || []; if (!n.labs.includes(nm)) n.labs.push(nm); touch(); render(); setTimeout(() => { const x = $('#labQ'); if (x) x.focus(); }, 30); break; }
+    case 'lab-rm': { if (!n) break; n.labs = (n.labs || []).filter(x => x !== t.dataset.name); touch(); render(); break; }
     case 'lab-pdf': lab('emr_pdf', { ref: t.dataset.ref }).then(r => { const u = URL.createObjectURL(b64Blob(r.b64, 'application/pdf')); window.open(u, '_blank'); }).catch(fail); break;
     case 'mc-relink': n.mc.dx = null; touch(); render(); break;
     case 'ape-allnormal': n.ape = n.ape || {}; APE_SYS.forEach(([k]) => { setP(n.ape, 'sys.' + k + '.s', 'N'); }); touch(); render(); break;
@@ -1175,7 +1259,7 @@ document.addEventListener('click', e => {
     case 'q-done': db.set('queue', t.dataset.qid, { status: 'done', doneAt: stamp(), doneBy: S.me.name, day: today() }).then(() => toast('Done: moved to the bottom')).catch(fail); break;
     case 'q-undone': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); db.set('queue', t.dataset.qid, { status: q && q.prints ? 'printed' : 'new', doneAt: '' }).catch(fail); break; }
     case 'q-del': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
-      if (q.labRef) { toast('This lab request was sent to HappyHearts Lab. Click Withdraw first.', 6000); break; }
+      if (q.labRef) { toast(S.dst[q.labRef] === 'Done' ? 'This request was already paid at reception. Ask reception to cancel it in Main first.' : 'This request was sent to reception. Click Withdraw first.', 6000); break; }
       if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to delete'; break; }
       db.set('queue', q.id, { status: 'deleted', deletedAt: stamp(), deletedBy: S.me.name, day: today() }).then(() => toast('Deleted from the print queue')).catch(fail); break; }
     case 'q-edit': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break; const P0 = q.sheet.patient || {};
@@ -1209,13 +1293,17 @@ document.addEventListener('click', e => {
     case 'give-login': { const x = staffById(t.dataset.sid); modal(`<h2>Give EMR login · ${esc(loginName(x))}</h2><p class="mute">They will log in with their name and this PIN. Their patients so far stay with them.</p><div class="one"><label class="f">6-digit PIN<input id="spNew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="f">PIN again<input id="spNew2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label><label class="ck"><input type="checkbox" id="glOwn"> Still records visits in their own EMR (only views lists here)</label><div id="spErr" class="alert" hidden></div></div><div class="acts" style="margin-top:12px"><button class="btn pri" data-act="give-login-go" data-sid="${esc(x.id)}">Give login</button><button class="btn" data-act="close">Cancel</button></div>`); break; }
     case 'give-login-go': giveLoginGo(t); break;
     case 'add-clinic': db.set('clinics', 'c' + Date.now().toString(36), { name: 'New clinic', addr: '', phone: '' }).catch(fail); break;
-    case 'save-link': db.set('config', 'links', { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim() }).then(() => toast('Link saved')).catch(fail); break;
-    case 'test-link': { const old = S.links; S.links = { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim() }; lab('emr_ping', {}).then(r => toast('Connected to ' + r.clinic + ' lab')).catch(fail).finally(() => { S.links = old; }); break; }
+    case 'save-link': db.set('config', 'links', { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim(), mainUrl: $('#lkMainUrl').value.trim(), mainKey: $('#lkMainKey').value.trim() }).then(() => { toast('Link saved'); catAt = 0; }).catch(fail); break;
+    case 'test-link': { const old = S.links; S.links = { url: $('#lkUrl').value.trim(), key: $('#lkKey').value.trim(), mainUrl: $('#lkMainUrl').value.trim(), mainKey: $('#lkMainKey').value.trim() };
+      const ok = [], bad = [];
+      busy(Promise.all([main('ping', {}, 1).then(() => ok.push('Main')).catch(e => bad.push('Main: ' + errText(e))), lab('emr_ping', {}, 1).then(() => ok.push('Lab')).catch(e => bad.push('Lab: ' + errText(e)))]))
+        .then(() => toast((ok.length ? 'Connected: ' + ok.join(' and ') + '. ' : '') + bad.join(' · '), bad.length ? 9000 : 4000)).finally(() => { S.links = old; }); break; }
   }
 });
 document.addEventListener('input', e => {
   const t = e.target, n = S.note;
   if (S.view === 'consult' && n) {
+    if (t.id === 'labQ') { const r = $('#labRes'); if (r) r.innerHTML = labResHtmlQ(t.value); return; }
     if (t.dataset.f) { n[t.dataset.f] = t.value; touch(); refreshPrev(); return; }
     if (t.dataset.vv) { n.vitals = n.vitals || {}; n.vitals[t.dataset.vv] = t.value; touch(); const bm = $('#apeBmi'); if (bm) bm.value = bmiOf(n.vitals); refreshPrev(); db.set('visits', S.visit.id, { vitals: { [t.dataset.vv]: t.value } }).catch(() => {}); return; }
     if (t.dataset.rx) { n.rx[+t.dataset.rx][t.dataset.k] = t.value; touch(); refreshPrev(); return; }
