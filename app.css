@@ -369,3 +369,18 @@ body.busy::after{content:"Processing…";position:fixed;top:12px;left:50%;transf
 @media(max-width:600px){.addst{grid-template-columns:minmax(0,1fr)}}
 td[data-l=Options] .ck,td .ck{white-space:nowrap}
 td[data-l=Options]{min-width:150px}
+
+/* Plan: filled by itself from the lab & imaging request, the Rx and the follow-up date */
+.autoplan{background:var(--soft,#f6f2f1);border:1px dashed var(--line,#ddd);border-radius:10px;padding:8px 12px;margin:6px 0 8px;font-size:14px}
+.autoplan pre,pre.autoplan{white-space:pre-wrap;font-family:inherit;margin:0;line-height:1.5}
+/* lab & imaging search */
+.labq{position:relative;margin:4px 0 10px}
+.labq input{width:100%}
+.lres{border:1px solid var(--line,#ddd);border-radius:10px;margin-top:6px;max-height:320px;overflow:auto;background:var(--panel)}
+.lres button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 12px;border:0;border-bottom:1px solid var(--line,#eee);background:none;color:inherit;font:inherit;cursor:pointer}
+.lres button:last-child{border-bottom:0}
+.lres button:hover,.lres button.top{background:var(--soft,#f6f2f1)}
+.lres button[disabled]{opacity:.55;cursor:default}
+.labsel{margin:4px 0 8px}.labsel h3{font-size:13px;color:var(--mute);margin:6px 0 4px}
+.labsel .chip{display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px 0}
+.chip .cx{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;padding:0 2px;line-height:1}
