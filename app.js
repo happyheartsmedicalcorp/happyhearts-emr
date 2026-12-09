@@ -187,6 +187,7 @@ function demoLab(action, p) {
   const k = 'hhemr-demo-reg'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], files: {} }; } catch (e) { R = { n: 200, list: [], files: {} }; }
   const put = () => localStorage.setItem(k, JSON.stringify(R));
   if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Pending', pending: ['CBC'], results: [] }));
+  if (action === 'emr_storage') return { used: 2.3 * 1073741824, limit: 15 * 1073741824, emr: 0.12 * 1073741824 };
   if (action === 'emr_scan_upload') { const id = 'f' + Date.now(); try { R.files[id] = { mime: p.mime, b64: p.b64 }; put(); } catch (e) {} return { fileId: id }; }
   if (action === 'emr_scan_get') { const f = R.files[p.fileId]; if (!f) throw new Error('File not found'); return { name: 'scan', mime: f.mime, b64: f.b64 }; }
   throw new Error('demo: ' + action);
@@ -616,6 +617,8 @@ const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to
 const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>${sentState(n, k)}</div><small class="mute">${label}</small>`;
 const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
 const autoPlanBox = n => { const t = autoPlan(n); return `<div class="autoplan">${t ? `<pre>${esc(t)}</pre>` : '<span class="mute">Labs, medicines and the follow-up date appear here by themselves once you fill in the Lab &amp; imaging and Prescription tabs.</span>'}</div>`; };
+const gb = b => (b / 1073741824).toFixed(b < 1073741824 ? 2 : 1) + ' GB';
+const drvHtml = d => { const pct = d.limit ? Math.round(d.used / d.limit * 100) : 0; return `<div class="meter"><i style="width:${Math.min(100, pct)}%;background:${pct >= 85 ? 'var(--red)' : pct >= 70 ? 'var(--warn)' : 'var(--ok, #15803d)'}"></i></div><p style="margin:6px 0 10px"><b>${gb(d.used)}</b> used of ${d.limit ? gb(d.limit) : 'unlimited'} (${pct}%)${pct >= 85 ? ' · <b style="color:var(--red)">almost full: buy more storage or move old files</b>' : ''}${d.emr != null ? ` · EMR uploads: ${gb(d.emr)}` : ''}</p>`; };
 const P = {};
 P.soap = n => {
   const fld = (k, ph) => `<textarea data-f="${k}" placeholder="${ph}">${esc(n[k])}</textarea>`;
@@ -658,7 +661,7 @@ const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs)
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
-  <div class="acts" style="margin-top:12px;justify-content:center"><label class="btn pri">Scan or upload photo / PDF<input type="file" id="scFile" accept="image/*,application/pdf" multiple hidden></label><button class="btn" data-act="type-res">Type the results</button></div><div class="mute" style="font-size:13px;margin-top:6px">Uploads are saved in the clinic's Google Drive (needs internet); you see a preview first. Typed results are saved with this patient's record.</div></div>
+  <div class="acts" style="margin-top:12px;justify-content:center"><label class="btn pri">Scan or upload photo / PDF<input type="file" id="scFile" accept="image/*,application/pdf" multiple hidden></label><button class="btn" data-act="type-res">Type the results</button></div><div class="mute" style="font-size:13px;margin-top:6px">Uploads are saved in the clinic's Google Drive (needs internet; photos are made smaller, PDFs up to 5 MB); you see a preview first. Typed results are saved with this patient's record.</div></div>
   <div class="sec">THIS PATIENT'S LAB RESULTS (UPLOADED / TYPED)</div>${scanGrid(S.scans, true)}</div>`;
 function labResHtml() {
   const R = S.labRes; if (!R) return '<div class="empty">Click the button to load results of lab tests you requested for this patient.</div>';
@@ -927,6 +930,7 @@ V.admin = () => {
   <div class="acts"><button class="btn pri" data-act="backup-json">Full backup (.json)</button><button class="btn" data-act="export-csv">Export to Excel (.csv)</button><label class="btn">Restore from backup…<input type="file" id="rsFile" accept=".json,application/json" hidden></label><button class="btn ghost" data-act="rs-pass">${S.rsSet ? 'Change' : 'Set'} restore passcode</button></div>
   <div class="sec">BEFORE GOING LIVE</div><button class="btn ghost" data-act="clear-practice" style="color:var(--red)">Clear practice records…</button><small class="mute" style="display:block">Deletes every patient, visit, note, certificate and print-queue item made while testing. Staff accounts, e-signatures and settings stay. A backup downloads first. Needs the restore passcode.</small>
   <small class="mute">Full backup: every patient, visit, consultation note, certificate and staff profile in one file. Excel export: a patients list and a visits list (with diagnosis) that open in Excel or Google Sheets. Scanned lab results are already in Google Drive.</small><div id="bkMsg"></div></div>
+  <div class="card"><h2>Google Drive storage</h2><p class="mute" style="margin-top:0">Uploaded lab results and the Lab's PDF results are kept in the HappyHearts Lab Google Drive. Free accounts have 15 GB (shared with Gmail).</p><div id="drvUse">${S.drv ? drvHtml(S.drv) : ''}</div><button class="btn" data-act="drive-usage">Check storage</button></div>
   <div class="card"><h2>Link to HappyHearts Main &amp; Lab</h2>
   <p class="mute" style="margin-top:0"><b>Main</b>: patients of the day and vitals, patient numbers, the list of tests, and lab &amp; imaging requests to reception. Key: Main's Apps Script → run <b>registryNewKeyEmr</b>.</p>
   <div class="fg"><label class="f">Main web app address (…/exec)<input id="lkMainUrl" value="${esc(S.links.mainUrl || '')}" autocomplete="off"></label><label class="f">Main key (HHR-…)<input id="lkMainKey" value="${esc(S.links.mainKey || '')}" autocomplete="off"></label></div>
@@ -1080,22 +1084,18 @@ const b64Blob = (b64, mime) => { const bin = atob(b64), a = new Uint8Array(bin.l
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
 function shrink(img, max, mime, q) { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext('2d'); if (mime === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(img, 0, 0, c.width, c.height); return c; }
 const loadImg = f => new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = rej; i.src = u; });
-/* type results by hand (e.g. from a paper result of another lab) */
+/* type results by hand (e.g. from a paper result of another lab): one text box, saved exactly as typed */
 function typeResForm() {
-  const row = i => `<tr><td><input data-tr="${i}" data-k="n" placeholder="e.g. FBS"></td><td><input data-tr="${i}" data-k="v" placeholder="5.6"></td><td><input data-tr="${i}" data-k="u" placeholder="mmol/L"></td><td><input data-tr="${i}" data-k="ref" placeholder="3.9 - 5.6"></td></tr>`;
   modal(`<h2>Type the results</h2><div class="fg" style="margin-top:10px"><label class="f">What test / group<input id="trTest" value="${esc(($('#scTest') || {}).value || '')}" placeholder="e.g. Blood chemistry"></label><label class="f">From<select id="trSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">Result date<input id="trDate" type="date" value="${esc(($('#scDate') || {}).value || today())}"></label></div>
-  <div style="overflow-x:auto;margin-top:10px"><table class="tbl trtbl"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal</th></tr></thead><tbody id="trRows">${[0, 1, 2, 3, 4].map(row).join('')}</tbody></table></div>
-  <button class="btn sm" data-act="tr-more" style="margin-top:6px">+ More rows</button>
-  <label class="f" style="margin-top:10px">Note (optional)<input id="trNote" placeholder="e.g. fasting sample"></label>
+  <label class="f" style="margin-top:10px">Results<textarea id="trText" rows="9" style="font-size:15px;line-height:1.5" placeholder="e.g.&#10;FBS 6.1 mmol/L (H)&#10;Creatinine 98 umol/L&#10;Lipid profile: TC 5.8, TG 2.1, HDL 1.0, LDL 3.9"></textarea></label>
   <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="tr-save">Save results</button><button class="btn" data-act="close">Cancel</button></div>`);
-  typeResForm.row = row;
+  setTimeout(() => { const x = $('#trText'); if (x) x.focus(); }, 50);
 }
 function typeResSave() {
-  const v = S.visit, rows = [];
-  document.querySelectorAll("#trRows tr").forEach(tr => { const g = k => (tr.querySelector(`[data-k="${k}"]`) || {}).value || ''; const r = { n: g('n').trim(), v: g('v').trim(), u: g('u').trim(), ref: g('ref').trim() }; if (r.n && r.v) rows.push(r); });
-  if (!rows.length) return toast('Type at least one test and its result');
+  const v = S.visit, text = $('#trText').value.trim();
+  if (!text) return toast('Type the results first');
   const id = db.newId('scans');
-  db.set('scans', id, { kind: 'typed', pid: v.pid, vid: v.id, doctorId: S.me.id, fileId: '', name: 'typed', test: $('#trTest').value.trim() || rows.map(r => r.n).join(', ').slice(0, 60), src: $('#trSrc').value, date: $('#trDate').value || today(), rows, note: $('#trNote').value.trim(), thumb: '', mime: '', added: stamp() }, false)
+  db.set('scans', id, { kind: 'typed', pid: v.pid, vid: v.id, doctorId: S.me.id, fileId: '', name: 'typed', test: $('#trTest').value.trim() || text.split('\n')[0].slice(0, 60), src: $('#trSrc').value, date: $('#trDate').value || today(), text: text.slice(0, 5000), thumb: '', mime: '', added: stamp() }, false)
     .then(() => { closeModal(); toast('Results saved to this patient'); }).catch(fail);
 }
 /* uploads: show what will be uploaded first */
@@ -1114,9 +1114,9 @@ async function addScans(files) {
   for (const f of files) {
     try {
       let blob = f, thumb = '', mime = f.type;
-      if (f.type.startsWith('image/')) { const img = await loadImg(f); thumb = shrink(img, 150, 'image/jpeg').toDataURL('image/jpeg', 0.6); blob = await new Promise(r => shrink(img, 2000, 'image/jpeg').toBlob(r, 'image/jpeg', 0.8)); mime = 'image/jpeg'; }
+      if (f.type.startsWith('image/')) { const img = await loadImg(f); thumb = shrink(img, 150, 'image/jpeg').toDataURL('image/jpeg', 0.6); blob = await new Promise(r => shrink(img, 1600, 'image/jpeg').toBlob(r, 'image/jpeg', 0.7));   /* about 150-300 KB: still easy to read, saves Drive space */ mime = 'image/jpeg'; }
       else if (f.type !== 'application/pdf') { toast(f.name + ' is not a photo or PDF'); continue; }
-      else if (f.size > 15e6) { toast(f.name + ' is larger than 15 MB'); continue; }
+      else if (f.size > 5e6) { toast(f.name + ' is larger than 5 MB. Take a photo of it or type the results instead.', 7000); continue; }
       toast('Uploading ' + f.name + '…');
       const r = await lab('emr_scan_upload', { pno: v.pno || 'NO-NUMBER', pname: v.pname, name: f.name, mime, b64: await blobB64(blob), test, date });
       const id = db.newId('scans');
@@ -1128,7 +1128,7 @@ async function addScans(files) {
 async function viewScan(sid) {
   const s = S.scans.find(x => x.id === sid); if (!s) return;
   if (s.kind === 'typed') return modal(`<div class="head" style="margin-bottom:12px"><div><h2>${esc(s.test || 'Lab results')}</h2><small class="mute">${esc(fdate(s.date))} · ${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'} · typed</small></div><button class="btn" data-act="close">Close</button></div>
-    <table class="tbl"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal</th></tr></thead><tbody>${(s.rows || []).map(r => `<tr><td>${esc(r.n)}</td><td><b>${esc(r.v)}</b></td><td>${esc(r.u)}</td><td class="mute">${esc(r.ref)}</td></tr>`).join('')}</tbody></table>${s.note ? `<p>${esc(s.note)}</p>` : ''}`);
+    ${s.text ? `<pre class="typedres">${esc(s.text)}</pre>` : ''}${(s.rows || []).length ? `<table class="tbl"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal</th></tr></thead><tbody>${s.rows.map(r => `<tr><td>${esc(r.n)}</td><td><b>${esc(r.v)}</b></td><td>${esc(r.u)}</td><td class="mute">${esc(r.ref)}</td></tr>`).join('')}</tbody></table>` : ''}${s.note ? `<p>${esc(s.note)}</p>` : ''}`);
   modal(`<div class="head" style="margin-bottom:12px"><div><h2>${esc(s.test || s.name)}</h2><small class="mute">${esc(fdate(s.date))} · ${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'}</small></div><button class="btn" data-act="close">Close</button></div><div id="scanBody" class="empty">Loading from Google Drive…</div>`);
   try {
     const r = await lab('emr_scan_get', { fileId: s.fileId }), u = URL.createObjectURL(b64Blob(r.b64, r.mime)); blobs.push(u);
@@ -1325,7 +1325,7 @@ document.addEventListener('click', e => {
       closeModal(); setTimeout(() => { try { window.print(); } catch (x) {} }, 50); break; }
     case 'view-scan': viewScan(t.dataset.sid); break;
     case 'type-res': typeResForm(); break;
-    case 'tr-more': { const tb = $('#trRows'); if (tb) { const n = tb.children.length; tb.insertAdjacentHTML('beforeend', [0, 1, 2].map(k => typeResForm.row(n + k)).join('')); } break; }
+    case 'drive-usage': lab('emr_storage', {}).then(d => { S.drv = d; const el = $('#drvUse'); if (el) el.innerHTML = drvHtml(d); }).catch(fail); break;
     case 'tr-save': typeResSave(); break;
     case 'up-go': { const f = pendFiles; pendFiles = []; closeModal(); busy(addScans(f)); break; }
     case 'del-scan': if (t.dataset.sure) db.del('scans', t.dataset.sid).catch(fail); else { t.dataset.sure = '1'; t.textContent = 'Click again to delete'; } break;
