@@ -354,3 +354,18 @@ button.stat{cursor:pointer}button.stat:hover{border-color:var(--red)}
 .mpend{border:2px solid var(--warn);background:var(--warnbg)}.mpend select{width:auto;min-height:34px;padding:4px 8px}
 
 .logo{flex:none}.logo img{width:auto;flex:none;object-fit:contain}
+/* busy: ignore clicks while sending / logging in */
+body.busy{cursor:progress}
+body.busy #app,body.busy #nav,body.busy #modal .box,body.busy #top{pointer-events:none}
+body.busy::after{content:"Processing…";position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:999;background:var(--ink,#1c1617);color:#fff;padding:8px 18px;border-radius:99px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+/* print queue: done items at the bottom, crossed out */
+.qtbl tr.qdone td:not(:last-child){text-decoration:line-through;opacity:.55}
+.qtbl tr.qsep td{font-size:12px;font-weight:700;letter-spacing:.06em;color:var(--mute);padding-top:16px}
+.btn.ok{background:#e7f4ec;color:#1a7a43;border-color:#bfe3cc}
+
+/* add staff: one clean column on phones, two on wider screens; labels on one line */
+.addst{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;max-width:720px}
+.addst .f{min-width:0}.addst input,.addst select{width:100%;min-width:0}
+@media(max-width:600px){.addst{grid-template-columns:minmax(0,1fr)}}
+td[data-l=Options] .ck,td .ck{white-space:nowrap}
+td[data-l=Options]{min-width:150px}

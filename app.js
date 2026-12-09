@@ -21,7 +21,7 @@ const chemLike = x => /chem|lipid|fbs|sugar|kidney|liver|blood|bua|creat|sgpt|sg
 async function loadPk() {
   if (Date.now() - pkAt < 10 * 60000 || !navigator.onLine) return;
   pkAt = Date.now();
-  try { const l = await lab('emr_main_packages', {}); if (Array.isArray(l)) { PK = l; try { localStorage.setItem('hhPk', JSON.stringify(l)); } catch (e) { } if (S.view === 'consult') render(); } } catch (e) { pkAt = 0; console.warn('packages', e); }
+  try { const l = await lab('emr_main_packages', {}, 1); if (Array.isArray(l)) { PK = l; try { localStorage.setItem('hhPk', JSON.stringify(l)); } catch (e) { } if (S.view === 'consult') render(); } } catch (e) { pkAt = 0; console.warn('packages', e); }
 }
 const KIND = { rx: 'Prescription', lab: 'Lab request', mc: 'Medical certificate', ape: 'APE / medical exam form' };
 /* Annual / pre-employment physical exam (HappyHearts Company APE form) */
@@ -50,7 +50,7 @@ const age = b => { if (!b) return ''; const t = new Date(), x = new Date(b + 'T0
 const isS2 = g => S2.some(k => String(g).toLowerCase().includes(k));
 const nkey = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 const clone = o => JSON.parse(JSON.stringify(o));
-function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3200); }
+function toast(m, ms) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms || 3200); }
 const fail = e => { console.error(e); toast(errText(e)); };
 function errText(e) {
   const c = (e && (e.code || e.message)) || String(e);
@@ -85,7 +85,7 @@ function weakPin(p) {
 const hiddenEmail = () => 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36) + '@staff.happyhearts-emr.app';
 const loginName = x => x.role === 'doctor' ? dname(x) : baseName(x);
 /* the public list of names for the login screen */
-function syncLogin(x) { if (!x || x.noLogin || !x.email || x.mergedTo) return Promise.resolve(); return db.set('logins', x.id, { name: loginName(x), role: x.role, email: x.email, active: !!x.active }); }
+function syncLogin(x) { if (!x || x.noLogin || !x.email || x.mergedTo) return Promise.resolve(); return db.set('logins', x.id, { name: loginName(x), role: x.role, admin: !!x.admin, email: x.email, active: !!x.active }); }
 const greet = d => { const h = new Date().getHours(), f = firstName(d); return (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (f ? ', ' + f : ''); };
 const short = d => d ? 'Dr. ' + baseName(d).split(/\s+/).slice(-1)[0] : '';
 const vmini = vt => { vt = vt || {}; return VIT.filter(([k]) => vt[k]).map(([k, l]) => l + ' ' + esc(vt[k])).join(' · ') || 'No vitals yet'; };
@@ -102,7 +102,14 @@ const isDoc = () => S.me && S.me.role === 'doctor';
 const isAdmin = () => S.me && S.me.admin;
 
 /* ---------------- HappyHearts Lab / Main link (patient numbers, lab requests, scans in Drive) ---------------- */
-async function lab(action, payload) {
+/* while something slow is running (sending to the lab, logging in…), the screen ignores clicks so nothing is done twice */
+let busyN = 0;
+function busy(p) {
+  busyN++; document.body.classList.add('busy');
+  return Promise.resolve(p).finally(() => { if (--busyN <= 0) { busyN = 0; document.body.classList.remove('busy'); } });
+}
+async function lab(action, payload, bg) {
+  if (!bg) return busy(lab(action, payload, true));
   if (DEMO) return demoLab(action, payload);
   const url = S.links.url || LAB_URL, key = S.links.key;
   if (!url || !key) throw new Error('NOLINK');
@@ -137,7 +144,7 @@ async function mainSync() {
   if (mainBusy || !S.me || isDoc() || !S.booted || !navigator.onLine || (!DEMO && !S.links.key)) return;
   mainBusy = true;
   try {
-    const list = await lab('emr_main_today', { date: today() }), pend = [];
+    const list = await lab('emr_main_today', { date: today() }, 1), pend = [];
     for (const r of list || []) {
       const docs = {};
       (r.items || []).forEach(i => { const d = matchDoctor(i.doctor); const k = d ? d.id : '?' + i.doctor; (docs[k] = docs[k] || { d, doctor: i.doctor, items: [] }).items.push(i.item || i.type); });
@@ -174,7 +181,7 @@ async function resolvePending() {
   try {
     const list = await db.find('patients', [['pending', '==', true]], 10);
     for (const p of list) {
-      const r = await lab('emr_patient_add', { name: regName(p), sex: p.sex, bday: p.bday, contact: p.contact || '' });
+      const r = await lab('emr_patient_add', { name: regName(p), sex: p.sex, bday: p.bday, contact: p.contact || '' }, 1);
       await db.set('patients', p.id, { no: r.no, pending: false });
       const vs = await db.find('visits', [['pid', '==', p.id]]);
       vs.forEach(v => db.set('visits', v.id, { pno: r.no }));
@@ -302,18 +309,17 @@ function viewLogin(msg, emailMode) {
     const L = (list || []).filter(x => x.active && x.email).sort((a, b2) => (a.role === 'doctor' ? 0 : 1) - (b2.role === 'doctor' ? 0 : 1) || a.name.localeCompare(b2.name));
     let last = ''; try { last = localStorage.getItem('hhLastLogin') || ''; } catch (e) { }
     const err = `<div id="lErr" class="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</div>`;
-    if (emailMode || !L.length) {
-      b.innerHTML = `<form id="fLogin" class="one" data-mode="email"><label class="f">Email<input id="lEmail" type="email" autocomplete="username"></label>
-      <label class="f">Password or PIN<input id="lPw" type="password" autocomplete="current-password"></label>${err}
-      <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
-      <div class="acts" style="justify-content:space-between;margin-top:12px">${L.length ? '<button class="btn ghost sm" data-act="tologin">Log in with name + PIN</button>' : ''}<button class="btn ghost sm" data-act="forgot">Forgot password</button>${L.length ? '' : '<button class="btn ghost sm" data-act="setup">First-time clinic setup</button>'}</div>`;
+    if (!L.length) {   /* nobody yet: only the one-time setup (the first person becomes admin) */
+      b.innerHTML = `<p class="mute" style="text-align:center;margin:0 0 14px">No staff yet. The clinic admin sets up the EMR once, then adds everyone else with their own PIN.</p>${err}
+      <button class="btn pri" data-act="setup" style="width:100%;justify-content:center">First-time clinic setup</button>
+      <div class="acts" style="justify-content:center;margin-top:8px"><button class="btn ghost sm" data-act="tologin">↻ Check again</button></div>`;
       return;
     }
-    b.innerHTML = `<form id="fLogin" class="one" data-mode="pin"><label class="f">Your name<select id="lWho">${L.map(x => `<option value="${esc(x.id)}" data-em="${esc(x.email)}"${x.id === last ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+    b.innerHTML = `<form id="fLogin" class="one" data-mode="pin"><label class="f">Your name<select id="lWho">${L.map(x => `<option value="${esc(x.id)}" data-em="${esc(x.email)}"${x.id === last ? ' selected' : ''}>${esc(x.name)} — ${x.role === 'doctor' ? 'Doctor' : 'Secretary'}${x.admin ? ' · Admin' : ''}</option>`).join('')}</select></label>
     <label class="f">6-digit PIN<input id="lPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" style="font-size:22px;letter-spacing:8px;text-align:center"></label>${err}
     <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
     <p class="mute" style="font-size:13px;text-align:center;margin:12px 0 0">Forgot your PIN? Ask the clinic admin to set a new one.</p>
-    <div class="acts" style="justify-content:center;margin-top:6px"><button class="btn ghost sm" data-act="email-login">Log in with email instead</button></div>`;
+`;
     setTimeout(() => { const x = $('#lPin'); if (x) x.focus(); }, 50);
   };
   db.find('logins', []).then(done).catch(() => done([]));
@@ -337,7 +343,7 @@ async function doSetup() {
   const wk = weakPin(f.pw); if (wk) return showErr(wk);
   if (f.pw !== f.pw2) return showErr('The two PINs are not the same.');
   try {
-    const { uid } = await db.signUp(f.email, f.pw);
+    const { uid } = await busy(db.signUp(f.email, f.pw));
     const own = await db.get('config', 'owner').catch(() => null);
     if (own && own.uid !== uid) { await db.signOut(); throw new Error('This clinic is already set up. Ask the admin to make your account.'); }
     await db.set('config', 'owner', { uid, at: stamp() }, false);
@@ -403,7 +409,7 @@ function renderTop() {
   if (DEMO) {
     $('#bOut').style.display = isDoc() ? '' : 'none';
     $('#who').innerHTML = isDoc() ? `<span class="whoname">${nm}</span>` : `<span class="whoname">Secretary</span><button class="btn sm pri" data-act="doc-login">Doctor login</button>`;
-  } else { $('#who').innerHTML = `<span class="whoname">${nm}${isAdmin() ? ' · admin' : ''}</span>`; $('#bOut').style.display = S.me.role === 'secretary' && !isAdmin() ? 'none' : ''; }
+  } else { $('#who').innerHTML = `<span class="whoname">${nm}${isAdmin() ? ' · admin' : ''}</span>`; $('#bOut').style.display = ''; }
   const n = S.qNew.length;
   const tabs = isDoc() ? [['today', 'Today'], ['patients', 'Patients'], ['rxset', 'My Rx & e-signature']] : [['today', 'Today'], ['queue', 'Print queue', n], ['patients', 'Patients']];
   if (isAdmin()) tabs.push(['admin', 'Staff & clinic']);
@@ -439,14 +445,14 @@ V.today = () => {
   const c = cl(S.clinicId), t = today(), L = S.today, cnt = s => L.filter(v => v.status === s).length;
   if (isDoc()) {
     const acts = v => v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button><button class="btn sm" data-act="open" data-vid="${v.id}">Use this EMR</button>` : `<button class="btn sm${v.status === 'done' ? '' : ' pri'}" data-act="open" data-vid="${v.id}">${v.status === 'done' ? 'View' : v.status === 'in' ? 'Continue' : 'Start consult'}</button>`;
-    const order = L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.time || '').localeCompare(b.time || ''));
+    const order = L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
     return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div></div>
     <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'In consult', 'inc')}${stat(cnt('done'), 'Done', 'done')}</div>
     <div class="card"><h2>Your patients today</h2>${order.map(v => pRow(v, acts(v))).join('') || '<div class="empty">No patients yet. They appear here as soon as reception encodes them in HappyHearts Main.</div>'}
     ${S.earlier.length ? '<div class="sec">UNFINISHED FROM EARLIER DAYS</div>' + S.earlier.map(v => pRow(v, acts(v))).join('') : ''}</div>`;
   }
   const docs = docsHere(), sp = S.sel, n = S.qNew.length, df = docs.some(d => d.id === S.df) ? S.df : '';
-  const list = L.filter(v => !df || v.doctorId === df).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.time || '').localeCompare(b.time || ''));
+  const list = L.filter(v => !df || v.doctorId === df).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
   const acts = v => `${v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button>` : ''}<button class="btn sm" data-act="vitals" data-vid="${v.id}">Vitals</button>${v.status === 'waiting' ? `<button class="btn sm ghost" data-act="remove" data-vid="${v.id}">Remove</button>` : ''}`;
   const pill = (id, l, k) => `<button class="${df === id ? 'on' : ''}" data-act="df" data-d="${id}">${l} <span>${k}</span></button>`;
   const ao = !!S.addOpen;
@@ -479,7 +485,7 @@ function searchPatients(q, el, mode) {
   sqT = setTimeout(async () => {
     let local = [], main = [], mainErr = '';
     try { local = /^H\d{2}-\d+$/.test(raw) ? await db.find('patients', [['no', '==', raw]], 10) : await db.find('patients', [['key', '>=', k], ['key', '<=', k + '']], 10); } catch (e) { console.warn(e); }
-    try { main = await lab('emr_patient_find', /^H\d{2}-\d+$/.test(raw) ? { no: raw } : { q }); } catch (e) { mainErr = errText(e); }
+    try { main = await lab('emr_patient_find', /^H\d{2}-\d+$/.test(raw) ? { no: raw } : { q }, 1); } catch (e) { mainErr = errText(e); }
     if (n !== sqN) return;
     const have = new Set(local.map(p => p.no).filter(Boolean));
     const extra = (main || []).filter(r => !have.has(r.no));
@@ -502,10 +508,14 @@ async function fromMain(r) {
 }
 
 V.queue = () => {
-  const l = (S.qf === 'new' ? S.qNew : S.qf === 'printed' ? S.qDay.filter(q => q.status === 'printed') : [...S.qNew, ...S.qDay.filter(q => q.status !== 'new')]).slice().sort((a, b) => (b.at || '').localeCompare(a.at || ''));
-  const f = (k, t) => `<button class="btn sm${S.qf === k ? ' pri' : ''}" data-act="qf" data-f="${k}">${t}</button>`;
-  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. For a lab request, click <b>Send to HappyHearts Lab</b> only when the patient confirms the tests will be done here.</div></div><div class="acts">${f('new', 'To print (' + S.qNew.length + ')')}${f('printed', 'Printed today')}${f('all', 'All today')}</div></div>
-  <div class="card">${l.length ? `<table class="tbl stack"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${l.map(q => `<tr><td data-l="Sent">${esc((q.at || '').slice(11))}${q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`}</td><td><div class="acts"><button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? `<span class="chip ok">Sent to HappyHearts Lab</span><button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>` : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to HappyHearts Lab</button>`) : ''}</div></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
+  const seen = new Set(), all = [...S.qNew, ...S.qDay].filter(q => !seen.has(q.id) && seen.add(q.id) && q.status !== 'deleted');
+  const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
+  const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
+  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
+    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? `<span class="chip ok">Sent to HappyHearts Lab</span><button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>` : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to HappyHearts Lab</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost" data-act="q-del" data-qid="${q.id}" style="color:var(--red)">Delete</button>`}</div></td></tr>`;
+  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab request, click <b>Send to HappyHearts Lab</b> only when the patient confirms the tests will be done here.</div></div></div>
+  <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
 
 V.patients = () => `<div class="head"><div><h1>Patients</h1><div class="mute">Search by surname or H26 number</div></div><button class="btn pri" data-act="newpt" data-then="open">+ New patient</button></div>
@@ -816,14 +826,20 @@ V.admin = () => {
   if (!S.pinsAt || Date.now() - S.pinsAt > 30000) { S.pinsAt = Date.now(); db.find('pins', []).then(l => { S.pins = {}; l.forEach(x => { S.pins[x.id] = x; }); if (S.view === 'admin') render(); }).catch(() => {}); }
   const P = S.pins || {};
   return `<div class="head"><div><h1>Staff &amp; clinic</h1><div class="mute">Admin only</div></div></div>
-  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><input data-staff="${s.id}" data-k="name" value="${esc(baseName(s))}" aria-label="Name of ${esc(baseName(s))}" style="min-width:200px">${s.role === 'doctor' ? `<input data-staff="${s.id}" data-k="titles" value="${esc(titlesOf(s))}" placeholder="Titles on Rx &amp; med cert, e.g. MD, FPCP" aria-label="Titles of ${esc(baseName(s))}" style="margin-top:4px">` : ''}<small class="mute">${esc(s.email || '')}</small></td>
+  <div class="card"><h2>Staff</h2><table class="tbl stack"><thead><tr><th>Name</th><th>Role</th><th>Login</th><th>E-signature</th><th>Options</th><th></th></tr></thead><tbody>${st.map(s => `<tr><td data-l="Name"><input data-staff="${s.id}" data-k="name" value="${esc(baseName(s))}" aria-label="Name of ${esc(baseName(s))}" style="min-width:250px">${s.role === 'doctor' ? `<input data-staff="${s.id}" data-k="titles" value="${esc(titlesOf(s))}" placeholder="Titles on Rx &amp; med cert, e.g. MD, FPCP" aria-label="Titles of ${esc(baseName(s))}" style="margin-top:4px">` : ''}${s.email && !/@staff\.happyhearts-emr\.app$/.test(s.email) ? `<small class="mute">${esc(s.email)}</small>` : ''}</td>
     <td data-l="Role"><select data-staff="${s.id}" data-k="role" style="width:auto"><option value="doctor"${s.role === 'doctor' ? ' selected' : ''}>Doctor</option><option value="secretary"${s.role !== 'doctor' ? ' selected' : ''}>Secretary</option></select></td>
     <td data-l="Login">${s.noLogin ? `<span class="chip">No login · own EMR</span><br><button class="btn sm" data-act="give-login" data-sid="${s.id}" style="margin-top:4px">Give EMR login</button>` : `<span class="chip ${P[s.id] ? 'ok' : ''}">${P[s.id] ? 'PIN set' : 'Email / password'}</span><br><button class="btn sm" data-act="set-pin" data-sid="${s.id}" style="margin-top:4px">${s.id === S.me.id ? 'Change my PIN' : 'Set new PIN'}</button>`}</td>
     <td data-l="E-signature">${s.role === 'doctor' ? `<div class="acts">${s.sig ? `<img class="sigthumb" src="${s.sig}" alt="Signature of ${esc(s.name)}">` : '<span class="mute" style="font-size:13px">None</span>'}<label class="btn sm">Upload<input type="file" data-sigfor="${s.id}" accept="image/*" hidden></label></div>` : '<span class="mute">–</span>'}</td>
     <td data-l="Options">${s.role === 'doctor' ? `<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="ownEmr"${s.ownEmr ? ' checked' : ''}> Uses own EMR</label>` : ''}<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="admin"${s.admin ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Admin</label></td>
     <td><label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="active"${s.active ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Active</label></td></tr>`).join('')}</tbody></table>
-  <div class="sec">ADD STAFF</div><div class="fg"><label class="f">Name (e.g. Juan A. Dela Cruz)<input id="nsName"></label><label class="f">Titles on Rx &amp; med cert (doctors, e.g. MD, FPCP)<input id="nsTitles"></label><label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label><label class="f">EMR login<select id="nsLogin"><option value="pin">Yes: name + 6-digit PIN</option><option value="none">No login: uses own EMR / paper (doctors)</option></select></label><label class="f">6-digit PIN (tell them; they can change it)<input id="nsPw" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label></div>
-  <button class="btn pri" data-act="add-staff" style="margin-top:10px">Add staff</button></div>
+</div>
+  <div class="card"><h2>Add staff</h2><div class="addst">
+    <label class="f">Full name<input id="nsName" placeholder="e.g. Juan A. Dela Cruz"></label>
+    <label class="f">Role<select id="nsRole"><option value="doctor">Doctor</option><option value="secretary">Secretary</option></select></label>
+    <label class="f" id="nsTitlesBox">Titles (printed on Rx &amp; med cert)<input id="nsTitles" placeholder="e.g. MD, FPCP"></label>
+    <label class="f">EMR login<select id="nsLogin"><option value="pin">Yes – name + 6-digit PIN</option><option value="none">No login – own EMR / paper</option></select></label>
+    <label class="f" id="nsPwBox">6-digit PIN<input id="nsPw" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="Tell them; they can change it"></label>
+  </div><button class="btn pri" data-act="add-staff" style="margin-top:14px">Add staff</button></div>
   <div class="card"><h2>Clinic details</h2><p class="mute" style="margin-top:0">Printed at the top of every Rx, lab request and certificate.</p>${S.clinics.slice(0, 1).map(c => `<div class="fg" style="margin-bottom:10px"><label class="f">Clinic name<input data-cf="${c.id}" data-k="name" value="${esc(c.name)}"></label><label class="f">Address<input data-cf="${c.id}" data-k="addr" value="${esc(c.addr)}"></label><label class="f">Contact no.<input data-cf="${c.id}" data-k="phone" value="${esc(c.phone)}"></label></div>`).join('')}</div>
   <div class="card"><h2>Backup &amp; export</h2><p class="mute" style="margin-top:0">Download a copy of the clinic's EMR records. Keep backups in a safe place: they contain patient health information.</p>
   <div class="acts"><button class="btn pri" data-act="backup-json">Full backup (.json)</button><button class="btn" data-act="export-csv">Export to Excel (.csv)</button><label class="btn">Restore from backup…<input type="file" id="rsFile" accept=".json,application/json" hidden></label><button class="btn ghost" data-act="rs-pass">${S.rsSet ? 'Change' : 'Set'} restore passcode</button></div>
@@ -939,7 +955,8 @@ async function secSendLab(q) {
   if (!res || !res.pno) throw new Error('HappyHearts Lab did not answer. Try again.');
   if (!pno && v0 && v0.pid) { db.set('patients', v0.pid, { no: res.pno, pending: false }).catch(() => {}); (await db.find('visits', [['pid', '==', v0.pid]]).catch(() => [])).forEach(v => db.set('visits', v.id, { pno: res.pno }).catch(() => {})); }
   await db.set('queue', q.id, { labRef: q.visitId, labSentAt: stamp(), labBy: S.me.name });
-  toast('Sent to HappyHearts Lab · ' + res.pno);
+  if (res.joined) toast(res.added && res.added.length ? 'Joined the lab entry already encoded at reception. Ask reception to ADD and collect for: ' + res.added.join(', ') : 'Joined the lab entry already encoded at reception (nothing new to pay).', 9000);
+  else toast('Sent to HappyHearts Lab · ' + res.pno);
 }
 /* lab request references for this patient: sent by the secretary (print queue) or, for older visits, by the doctor */
 async function labRefs() {
@@ -1003,7 +1020,7 @@ async function viewScan(sid) {
 let pvT;
 function refreshPrev() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; if (b.dataset.demo) { app.innerHTML = V.rxset(); after(); return; } b.innerHTML = sheetHtml(sheetData(b.dataset.k, S.note, S.visit), b.dataset.k === 'ape' ? 'A4' : 'A5'); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }, 250); }
 async function addStaff() {
-  const name = $('#nsName').value.trim(), titles = ($('#nsTitles') ? $('#nsTitles').value.trim() : ''), pin = $('#nsPw').value.trim(), role = $('#nsRole').value, noLogin = $('#nsLogin').value === 'none';
+  const name = $('#nsName').value.trim(), titles = ($('#nsRole').value === 'doctor' && $('#nsTitles') ? $('#nsTitles').value.trim() : ''), pin = $('#nsPw').value.trim(), role = $('#nsRole').value, noLogin = $('#nsLogin').value === 'none';
   if (!name) return toast('Type the name');
   if (noLogin && role !== 'doctor') return toast('"No login" is for doctors who use their own EMR or paper');
   const base = { name, titles, role, admin: false, active: true, clinics: [S.clinicId].filter(Boolean), spec: '', sub: '', prc: '', ptr: '', s2: '', sig: '', created: stamp() };
@@ -1014,7 +1031,7 @@ async function addStaff() {
       toast('Added ' + name + ' (no login). Their patients from Main show as "Own EMR".'); render(); return;
     }
     const wk = weakPin(pin); if (wk) return toast(wk);
-    const email = hiddenEmail(), uid = await db.createAccount(email, pin);
+    const email = hiddenEmail(), uid = await busy(db.createAccount(email, pin));
     const x = { ...base, email, ownEmr: false };
     await db.set('staff', uid, x, false);
     await db.set('pins', uid, { pin, at: stamp() }, false); await syncLogin({ id: uid, ...x });
@@ -1035,7 +1052,7 @@ async function setPinGo(btn) {
   const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#spNew2').value.trim()) return sh('The two PINs are not the same.');
   btn.disabled = true;
   try {
-    if (mine) await db.changePw($('#spOld').value, n); else await db.setPwFor(x.email, S.pins[id].pin, n);
+    if (mine) await busy(db.changePw($('#spOld').value, n)); else await busy(db.setPwFor(x.email, S.pins[id].pin, n));
     await db.set('pins', id, { pin: n, at: stamp() }, false); S.pins[id] = { id, pin: n };
     closeModal(); toast(mine ? 'PIN changed' : 'New PIN saved. Tell ' + (firstName(x) || 'them') + ' the new PIN.'); render();
   } catch (e) { btn.disabled = false; sh(/invalid-credential|wrong-password/.test(e.code || e.message) ? (mine ? 'The current PIN is wrong.' : 'Their saved PIN did not work. They can change it themselves in My Rx & e-signature.') : errText(e)); }
@@ -1046,7 +1063,7 @@ async function giveLoginGo(btn) {
   const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#spNew2').value.trim()) return sh('The two PINs are not the same.');
   btn.disabled = true;
   try {
-    const email = hiddenEmail(), uid = await db.createAccount(email, n), { id: _old, ...rest } = x;
+    const email = hiddenEmail(), uid = await busy(db.createAccount(email, n)), { id: _old, ...rest } = x;
     const y = { ...rest, email, noLogin: false, ownEmr: !!$('#glOwn').checked };
     await db.set('staff', uid, y, false);
     await db.set('pins', uid, { pin: n, at: stamp() }, false); await syncLogin({ id: uid, ...y });
@@ -1066,17 +1083,17 @@ function doLogin() {
     const o = $('#lWho').selectedOptions[0], pin = $('#lPin').value.trim();
     if (!PIN_RE.test(pin)) return show('Type your 6-digit PIN.');
     try { localStorage.setItem('hhLastLogin', o.value); } catch (e) { }
-    db.signIn(o.dataset.em, pin).catch(x => { $('#lPin').value = ''; show(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'Wrong PIN.' : errText(x)); });
+    busy(db.signIn(o.dataset.em, pin)).catch(x => { $('#lPin').value = ''; show(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'Wrong PIN.' : errText(x)); });
     return;
   }
-  const em = $('#lEmail').value.trim(), pw = $('#lPw').value;
-  if (!em || !pw) return show('Type your email and password.');
-  db.signIn(em, pw).catch(x => show(errText(x)));
 }
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'fLogin') doLogin(); if (e.target.id === 'fSetup') doSetup(); });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter') return; const f = e.target.closest && e.target.closest('form'); if (!f) return; e.preventDefault(); if (f.id === 'fLogin') doLogin(); if (f.id === 'fSetup') doSetup(); if (f.id === 'fDoc') docLoginGo(); });
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-view],[data-act]'); if (!t || t.tagName === 'SELECT') return;
+  if (document.body.classList.contains('busy')) { e.preventDefault(); return; }   /* still working on the last click */
+  if (t._lastClick && Date.now() - t._lastClick < 600) return;   /* a quick double click counts once */
+  t._lastClick = Date.now();
   if (t.dataset.view) { if (S.view === 'consult') saveNote(); if (t.dataset.view === 'admin') rsConfig().then(() => { if (S.view === 'admin') render(); }).catch(() => {}); S.view = t.dataset.view; S.q = ''; render(); scrollTo(0, 0); return; }
   const a = t.dataset.act, n = S.note;
   switch (a) {
@@ -1087,7 +1104,7 @@ document.addEventListener('click', e => {
     case 'df': S.df = t.dataset.d; render(); break;
     case 'add-open': S.addOpen = true; render(); setTimeout(() => { const a = $('#addCard'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); const w = $('#wq'); if (w) w.focus({ preventScroll: true }); }, 200); break;
     case 'add-close': S.addOpen = false; S.sel = null; S.q = ''; S.ci = {}; render(); break;
-    case 'main-now': if (!DEMO && !S.links.key) { toast(errText(new Error('NOLINK'))); break; } t.disabled = true; mainBusy = false; mainSync().then(() => { render(); toast(S.mainErr ? 'HappyHearts Main: ' + S.mainErr : 'Up to date with HappyHearts Main'); }); break;
+    case 'main-now': if (!DEMO && !S.links.key) { toast(errText(new Error('NOLINK'))); break; } t.disabled = true; mainBusy = false; busy(mainSync()).then(() => { render(); toast(S.mainErr ? 'HappyHearts Main: ' + S.mainErr : 'Up to date with HappyHearts Main'); }); break;
     case 'mp-add': { const x = (S.mainPend || [])[+t.dataset.i], d = staffById($(`[data-mpdoc="${t.dataset.i}"]`).value); if (!x || !d) break;
       t.disabled = true; addFromMain(x.r, d, x.items).then(() => { S.mainPend = S.mainPend.filter(y => y !== x); const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }).catch(fail); break; }
     case 'backup-json': backupJson().catch(fail); break;
@@ -1103,12 +1120,10 @@ document.addEventListener('click', e => {
     case 'go-add': { const a = $('#addCard'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { const w = $('#wq'); if (w) w.focus({ preventScroll: true }); }, 350); break; }
     case 'do-setup': doSetup(); break;
     case 'tologin': viewLogin(); break;
-    case 'email-login': viewLogin('', true); break;
-    case 'forgot': { const em = $('#lEmail').value.trim(); if (!em) return toast('Type your email first'); db.resetPw(em).then(() => toast('Password-reset email sent to ' + em)).catch(fail); break; }
     case 'mypin': modal(`<h2>Change my PIN</h2><div class="one" style="margin-top:12px"><label class="f">Current PIN (or password)<input id="mpOld" type="password" autocomplete="current-password"></label><label class="f">New 6-digit PIN<input id="mpNew" type="password" inputmode="numeric" maxlength="6"></label><label class="f">New PIN again<input id="mpNew2" type="password" inputmode="numeric" maxlength="6"></label><div id="mpErr" class="alert" hidden></div></div><div class="acts" style="margin-top:12px"><button class="btn pri" data-act="mypin-go">Save new PIN</button><button class="btn" data-act="close">Cancel</button></div>`); break;
     case 'mypin-go': { const o = $('#mpOld').value, n = $('#mpNew').value.trim(), e2 = $('#mpErr'), sh = m => { e2.hidden = false; e2.textContent = m; };
       const wk = weakPin(n); if (wk) return sh(wk); if (n !== $('#mpNew2').value.trim()) return sh('The two new PINs are not the same.');
-      t.disabled = true; db.changePw(o, n).then(() => db.set('pins', S.me.id, { pin: n, at: stamp() }, false)).then(() => { syncLogin(S.me); closeModal(); toast('PIN changed'); })
+      t.disabled = true; busy(db.changePw(o, n)).then(() => db.set('pins', S.me.id, { pin: n, at: stamp() }, false)).then(() => { syncLogin(S.me); closeModal(); toast('PIN changed'); })
         .catch(x => { t.disabled = false; sh(/invalid-credential|wrong-password/.test(x.code || x.message) ? 'The current PIN is wrong.' : errText(x)); }); break; }
     case 'logout': db.signOut(); break;
     case 'switch-user': if (confirm('Log out ' + loginName(S.me) + ' on this device?\n\nTo log in again you need the name and 6-digit PIN.')) { if (S.view === 'consult') saveNote(); db.signOut(); } break;
@@ -1157,6 +1172,22 @@ document.addEventListener('click', e => {
     case 'reprint-old': { const x = S.hist.find(h => h.id === t.dataset.vid); preview(sheetData(t.dataset.kind, x, S.visit)); break; }
     case 'qprint': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (q) preview(q.sheet, q.id); break; }
     case 'qf': S.qf = t.dataset.f; render(); break;
+    case 'q-done': db.set('queue', t.dataset.qid, { status: 'done', doneAt: stamp(), doneBy: S.me.name, day: today() }).then(() => toast('Done: moved to the bottom')).catch(fail); break;
+    case 'q-undone': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); db.set('queue', t.dataset.qid, { status: q && q.prints ? 'printed' : 'new', doneAt: '' }).catch(fail); break; }
+    case 'q-del': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
+      if (q.labRef) { toast('This lab request was sent to HappyHearts Lab. Click Withdraw first.', 6000); break; }
+      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to delete'; break; }
+      db.set('queue', q.id, { status: 'deleted', deletedAt: stamp(), deletedBy: S.me.name, day: today() }).then(() => toast('Deleted from the print queue')).catch(fail); break; }
+    case 'q-edit': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break; const P0 = q.sheet.patient || {};
+      modal(`<h2>Edit before printing · ${KIND[q.kind]}</h2><p class="mute" style="margin-top:4px">Patient details and date only. To change medicines, tests or the diagnosis, ask ${esc(short(q.sheet.doctor))} to change it in the consult and send it again.</p>
+      <div class="fg" style="margin-top:12px"><label class="f">Patient name<input id="qeName" value="${esc(P0.name)}"></label><label class="f">Date<input id="qeDate" type="date" value="${esc(q.sheet.date || '')}"></label>
+      <label class="f">Birthday<input id="qeBday" type="date" value="${esc(P0.bday || '')}"></label><label class="f">Sex<select id="qeSex"><option value="M"${P0.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${P0.sex === 'F' ? ' selected' : ''}>F</option></select></label></div>
+      <label class="f" style="margin-top:10px">Address<input id="qeAddr" value="${esc(P0.addr || '')}"></label>
+      <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="q-edit-save" data-qid="${q.id}">Save</button><button class="btn" data-act="close">Cancel</button></div>`); break; }
+    case 'q-edit-save': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
+      const sh = clone(q.sheet), nm = $('#qeName').value.trim(); if (!nm) { toast('Type the patient name'); break; }
+      sh.patient = { ...sh.patient, name: nm, full: nm === sh.patient.name ? sh.patient.full : nm, bday: $('#qeBday').value, sex: $('#qeSex').value, addr: $('#qeAddr').value.trim() }; sh.date = $('#qeDate').value || sh.date;
+      db.set('queue', q.id, { sheet: sh, editedBy: S.me.name, editedAt: stamp() }).then(() => { closeModal(); toast('Saved. Print it to see the change.'); }).catch(fail); break; }
     case 'verify-mc': { const no = $('#vcNo').value.trim().toUpperCase().replace(/\s/g, ''), out = $('#vcRes');
       if (!mcNoValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts certificate number. Check each letter, or the certificate may be fake.</div>'; break; }
       db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Issued to <b>${esc(x.pname)}</b> (${esc(x.pno)}) on ${esc(fdate(x.date))} by ${esc(x.doctor)}.${x.rec ? '<br>Recommendation: ' + esc(x.rec) : ''}${x.purpose ? '<br>Purpose: ' + esc(x.purpose) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No certificate with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
@@ -1200,6 +1231,11 @@ document.addEventListener('input', e => {
 });
 function refreshPrevDemo() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; const nb = document.createElement('div'); nb.innerHTML = V.rxset(); const src = nb.querySelector('#livePrev'); if (src) { b.innerHTML = src.innerHTML; fit(b); } }, 250); }
 document.addEventListener('change', e => {
+  if (e.target.id === 'nsRole' || e.target.id === 'nsLogin') {   /* add staff: show only the boxes that apply */
+    const doc = $('#nsRole').value === 'doctor';
+    if (!doc && $('#nsLogin').value === 'none') $('#nsLogin').value = 'pin';
+    $('#nsTitlesBox').hidden = !doc; $('#nsLogin').options[1].disabled = !doc; $('#nsPwBox').hidden = $('#nsLogin').value === 'none';
+  }
   const t = e.target, n = S.note;
   if (t.id === 'demoUser') { if (S.view === 'consult') saveNote(); S.view = 'today'; S.sel = null; S.q = ''; S.ci = {}; db.signIn(t.value, '135790').catch(fail); return; }
   if (t.id === 'selClinic') { S.clinicId = t.value; watchClinic(); if (S.view === 'consult') S.view = 'today'; render(); }
@@ -1225,7 +1261,7 @@ $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeM
 addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 addEventListener('resize', () => { clearTimeout(pvT); pvT = setTimeout(after, 150); });
 addEventListener('beforeunload', () => { if (S.view === 'consult') saveNote(); });
-$('#bOut').onclick = () => { if (S.view === 'consult') saveNote(); if (DEMO) { S.view = 'today'; db.signIn('secretary@demo.ph', '135790').catch(fail); } else db.signOut(); };
+$('#bOut').onclick = () => { if (!DEMO && S.me && !confirm('Log out ' + loginName(S.me) + ' on this device?\n\nTo log in again you need the name and 6-digit PIN.')) return; if (S.view === 'consult') saveNote(); if (DEMO) { S.view = 'today'; db.signIn('secretary@demo.ph', '135790').catch(fail); } else db.signOut(); };
 const net = () => { const on = navigator.onLine, el = $('#net'); el.textContent = on ? 'Online' : 'Offline · saving on this device'; el.classList.toggle('off', !on); if (on) resolvePending(); };
 addEventListener('online', net); addEventListener('offline', net); net();
 const dl = document.createElement('datalist'); dl.id = 'drugs'; dl.innerHTML = DRUGS.map(d => `<option value="${esc(d[0])}">`).join(''); document.body.appendChild(dl);
