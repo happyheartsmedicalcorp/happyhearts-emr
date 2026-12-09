@@ -658,8 +658,8 @@ const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs)
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
-  <label class="btn pri" style="margin-top:12px">Scan or upload photo / PDF<input type="file" id="scFile" accept="image/*,application/pdf" multiple hidden></label><div class="mute" style="font-size:13px;margin-top:6px">Saved in the clinic's Google Drive. Needs internet.</div></div>
-  <div class="sec">THIS PATIENT'S SCANNED RESULTS</div>${scanGrid(S.scans, true)}</div>`;
+  <div class="acts" style="margin-top:12px;justify-content:center"><label class="btn pri">Scan or upload photo / PDF<input type="file" id="scFile" accept="image/*,application/pdf" multiple hidden></label><button class="btn" data-act="type-res">Type the results</button></div><div class="mute" style="font-size:13px;margin-top:6px">Uploads are saved in the clinic's Google Drive (needs internet); you see a preview first. Typed results are saved with this patient's record.</div></div>
+  <div class="sec">THIS PATIENT'S LAB RESULTS (UPLOADED / TYPED)</div>${scanGrid(S.scans, true)}</div>`;
 function labResHtml() {
   const R = S.labRes; if (!R) return '<div class="empty">Click the button to load results of lab tests you requested for this patient.</div>';
   if (R.err) return `<div class="note">${esc(R.err)}</div>`;
@@ -727,7 +727,8 @@ function pastVisit(x, num) {
   <div class="card"><h2>Prescription</h2><div class="prev">${sheetHtml(sheetData('rx', x, S.visit), 'A5')}</div></div></div>`;
 }
 const PDF_ICON = '<svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 2h26l10 10v38a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#f3efee" stroke="#a3001e" stroke-width="2"/><text x="22" y="38" font-size="11" font-family="Arial" font-weight="700" text-anchor="middle" fill="#a3001e">PDF</text></svg>';
-function scanGrid(list, del) { return list.length ? `<div class="scans">${list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(s => `<div class="scan"><button class="th" data-act="view-scan" data-sid="${s.id}" aria-label="Open ${esc(s.test || s.name)}">${s.thumb ? `<img src="${s.thumb}" alt="">` : PDF_ICON}</button><div class="meta"><b>${esc(s.test || s.name)}</b><span class="mute">${esc(fdate(s.date))}</span><span class="chip${s.src === 'hh' ? ' red' : ''}" style="justify-self:start">${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'}</span>${del && s.vid === S.vid ? `<button class="btn sm ghost" data-act="del-scan" data-sid="${s.id}">Delete</button>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No scanned results yet.</div>'; }
+const TXT_ICON = '<svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 2h26l10 10v38a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#eef3fd" stroke="#1c2e5a" stroke-width="2"/><path d="M9 22h24M9 29h24M9 36h16" stroke="#1c2e5a" stroke-width="2.4"/></svg>';
+function scanGrid(list, del) { return list.length ? `<div class="scans">${list.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(s => `<div class="scan"><button class="th" data-act="view-scan" data-sid="${s.id}" aria-label="Open ${esc(s.test || s.name)}">${s.kind === 'typed' ? TXT_ICON : s.thumb ? `<img src="${s.thumb}" alt="">` : PDF_ICON}</button><div class="meta"><b>${esc(s.test || s.name)}</b><span class="mute">${esc(fdate(s.date))}</span><span class="chip${s.src === 'hh' ? ' red' : ''}" style="justify-self:start">${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'}</span>${del && s.vid === S.vid ? `<button class="btn sm ghost" data-act="del-scan" data-sid="${s.id}">Delete</button>` : ''}</div></div>`).join('')}</div>` : '<div class="empty">No uploaded or typed results yet.</div>'; }
 
 V.rxset = () => {
   const d = S.me, demo = { id: 'x', date: today(), fu: '', rx: [{ g: 'Amlodipine', b: '', f: '5 mg tablet', q: '30', s: '1 tab once a day' }, { g: 'Atorvastatin', b: '', f: '40 mg tablet', q: '30', s: '1 tab at bedtime' }] };
@@ -1032,7 +1033,8 @@ async function secSendLab(q) {
   const v0 = await db.get('visits', q.visitId).catch(() => null);
   const [last, ...rest] = String(P0.name || '').split(',');
   await main('draft', { ref: q.visitId, no: P0.no || (v0 && v0.pno) || '', name: regName({ last, first: rest.join(',').replace(/\s+\S\.$/, '') }), birthday: P0.bday || '', sex: P0.sex || '',
-    doctor: [(D.doctor || {}).name, (D.doctor || {}).titles].filter(Boolean).join(', '), items: meta.map(m => ({ id: m.id || '', name: m.n })), note: D.labOther ? 'Also: ' + D.labOther : '' });
+    doctor: [(D.doctor || {}).name, (D.doctor || {}).titles].filter(Boolean).join(', '), items: meta.map(m => ({ id: m.id || '', name: m.n })), note: D.labOther ? 'Also: ' + D.labOther : '',
+    address: P0.addr || (v0 && v0.paddr) || (v0 && v0.pid ? ((await db.get('patients', v0.pid).catch(() => null)) || {}).addr || '' : '') });
   await db.set('queue', q.id, { labRef: q.visitId, labSentAt: stamp(), labBy: S.me.name, labTo: 'main' });
   S.dst[q.visitId] = 'Pending';
   toast('Sent to HappyHearts reception. They will see it under "From the clinic EMR".', 6000);
@@ -1078,6 +1080,34 @@ const b64Blob = (b64, mime) => { const bin = atob(b64), a = new Uint8Array(bin.l
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
 function shrink(img, max, mime, q) { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const x = c.getContext('2d'); if (mime === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(img, 0, 0, c.width, c.height); return c; }
 const loadImg = f => new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(f); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = rej; i.src = u; });
+/* type results by hand (e.g. from a paper result of another lab) */
+function typeResForm() {
+  const row = i => `<tr><td><input data-tr="${i}" data-k="n" placeholder="e.g. FBS"></td><td><input data-tr="${i}" data-k="v" placeholder="5.6"></td><td><input data-tr="${i}" data-k="u" placeholder="mmol/L"></td><td><input data-tr="${i}" data-k="ref" placeholder="3.9 - 5.6"></td></tr>`;
+  modal(`<h2>Type the results</h2><div class="fg" style="margin-top:10px"><label class="f">What test / group<input id="trTest" value="${esc(($('#scTest') || {}).value || '')}" placeholder="e.g. Blood chemistry"></label><label class="f">From<select id="trSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">Result date<input id="trDate" type="date" value="${esc(($('#scDate') || {}).value || today())}"></label></div>
+  <div style="overflow-x:auto;margin-top:10px"><table class="tbl trtbl"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal</th></tr></thead><tbody id="trRows">${[0, 1, 2, 3, 4].map(row).join('')}</tbody></table></div>
+  <button class="btn sm" data-act="tr-more" style="margin-top:6px">+ More rows</button>
+  <label class="f" style="margin-top:10px">Note (optional)<input id="trNote" placeholder="e.g. fasting sample"></label>
+  <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="tr-save">Save results</button><button class="btn" data-act="close">Cancel</button></div>`);
+  typeResForm.row = row;
+}
+function typeResSave() {
+  const v = S.visit, rows = [];
+  document.querySelectorAll("#trRows tr").forEach(tr => { const g = k => (tr.querySelector(`[data-k="${k}"]`) || {}).value || ''; const r = { n: g('n').trim(), v: g('v').trim(), u: g('u').trim(), ref: g('ref').trim() }; if (r.n && r.v) rows.push(r); });
+  if (!rows.length) return toast('Type at least one test and its result');
+  const id = db.newId('scans');
+  db.set('scans', id, { kind: 'typed', pid: v.pid, vid: v.id, doctorId: S.me.id, fileId: '', name: 'typed', test: $('#trTest').value.trim() || rows.map(r => r.n).join(', ').slice(0, 60), src: $('#trSrc').value, date: $('#trDate').value || today(), rows, note: $('#trNote').value.trim(), thumb: '', mime: '', added: stamp() }, false)
+    .then(() => { closeModal(); toast('Results saved to this patient'); }).catch(fail);
+}
+/* uploads: show what will be uploaded first */
+let pendFiles = [];
+function previewScans(files) {
+  pendFiles = files.filter(f => f.type.startsWith('image/') || f.type === 'application/pdf');
+  if (!pendFiles.length) return toast('Choose a photo or a PDF');
+  const urls = pendFiles.map(f => URL.createObjectURL(f)); blobs.push(...urls);
+  modal(`<h2>Check before uploading</h2><p class="mute" style="margin-top:4px">${pendFiles.length} file(s). Make sure the result is clear and is this patient's.</p>
+  <div class="upprev">${pendFiles.map((f, i) => `<figure>${f.type === 'application/pdf' ? `<iframe src="${urls[i]}" title="${esc(f.name)}"></iframe>` : `<img src="${urls[i]}" alt="${esc(f.name)}">`}<figcaption>${esc(f.name)}</figcaption></figure>`).join('')}</div>
+  <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="up-go">Upload ${pendFiles.length > 1 ? pendFiles.length + ' files' : ''}</button><button class="btn" data-act="close">Cancel</button></div>`);
+}
 async function addScans(files) {
   const v = S.visit, src = $('#scSrc').value, test = $('#scTest').value.trim(), date = $('#scDate').value || today();
   if (!navigator.onLine && !DEMO) return toast('Uploading needs internet');
@@ -1097,6 +1127,8 @@ async function addScans(files) {
 }
 async function viewScan(sid) {
   const s = S.scans.find(x => x.id === sid); if (!s) return;
+  if (s.kind === 'typed') return modal(`<div class="head" style="margin-bottom:12px"><div><h2>${esc(s.test || 'Lab results')}</h2><small class="mute">${esc(fdate(s.date))} · ${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'} · typed</small></div><button class="btn" data-act="close">Close</button></div>
+    <table class="tbl"><thead><tr><th>Test</th><th>Result</th><th>Unit</th><th>Normal</th></tr></thead><tbody>${(s.rows || []).map(r => `<tr><td>${esc(r.n)}</td><td><b>${esc(r.v)}</b></td><td>${esc(r.u)}</td><td class="mute">${esc(r.ref)}</td></tr>`).join('')}</tbody></table>${s.note ? `<p>${esc(s.note)}</p>` : ''}`);
   modal(`<div class="head" style="margin-bottom:12px"><div><h2>${esc(s.test || s.name)}</h2><small class="mute">${esc(fdate(s.date))} · ${s.src === 'hh' ? 'HappyHearts Lab' : 'Other lab'}</small></div><button class="btn" data-act="close">Close</button></div><div id="scanBody" class="empty">Loading from Google Drive…</div>`);
   try {
     const r = await lab('emr_scan_get', { fileId: s.fileId }), u = URL.createObjectURL(b64Blob(r.b64, r.mime)); blobs.push(u);
@@ -1292,6 +1324,10 @@ document.addEventListener('click', e => {
       if (pv.qid) { const q = S.qNew.concat(S.qDay).find(x => x.id === pv.qid); db.set('queue', pv.qid, { status: 'printed', prints: ((q && q.prints) || 0) + 1, printedAt: stamp(), printedBy: S.me.name, day: today() }).catch(fail); }
       closeModal(); setTimeout(() => { try { window.print(); } catch (x) {} }, 50); break; }
     case 'view-scan': viewScan(t.dataset.sid); break;
+    case 'type-res': typeResForm(); break;
+    case 'tr-more': { const tb = $('#trRows'); if (tb) { const n = tb.children.length; tb.insertAdjacentHTML('beforeend', [0, 1, 2].map(k => typeResForm.row(n + k)).join('')); } break; }
+    case 'tr-save': typeResSave(); break;
+    case 'up-go': { const f = pendFiles; pendFiles = []; closeModal(); busy(addScans(f)); break; }
     case 'del-scan': if (t.dataset.sure) db.del('scans', t.dataset.sid).catch(fail); else { t.dataset.sure = '1'; t.textContent = 'Click again to delete'; } break;
     case 'sig-clear': db.set('staff', S.me.id, { sig: '' }).catch(fail); break;
     case 'sig-draw': sigPad(); break;
@@ -1348,7 +1384,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'ciDoc') { const d = staffById(t.value); S.ci.doc = t.value; S.ci.own = !!(d && d.ownEmr); $('#ciOwn').checked = S.ci.own; const L = $('#addLbl'); if (L && S.sel) L.textContent = 'Add to ' + short(d) + '’s list'; }
   else if (t.id === 'ciOwn') { S.ci.own = t.checked; }
   else if (t.id === 'pvsize') { pv.size = t.value; drawPv(); }
-  else if (t.id === 'scFile' && t.files.length) addScans([...t.files]);
+  else if (t.id === 'scFile' && t.files.length) { previewScans([...t.files]); t.value = ''; }
   else if (t.id === 'sigfile' && t.files[0]) loadImg(t.files[0]).then(img => saveSig(S.me.id, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
   else if (t.id === 'rsFile' && t.files[0]) { rsPick(t.files[0]); t.value = ''; }
   else if (t.dataset.sigfor && t.files[0]) loadImg(t.files[0]).then(img => saveSig(t.dataset.sigfor, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);
