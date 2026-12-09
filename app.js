@@ -18,6 +18,7 @@ const BASIC_LAB = [['CBC', /\bcbc\b|complete blood count/i], ['Urinalysis', /uri
   ['SGPT (ALT)', /sgpt|\balt\b/i], ['SGOT (AST)', /sgot|\bast\b/i], ['Potassium', /potassium/i]];
 const BASIC_IMG = [['Chest X-ray PA', /chest|cxr/i], ['ECG 12-lead', /\becg\b|\bekg\b|12.?lead/i], ['2D Echo', /2d.?echo/i], ['Whole Abdomen Ultrasound', /whole.?abd/i]];
 const noPrice = t => String(t || '').replace(/(₱|\bphp\.?|\bp)\s?\d[\d,]*(\.\d+)?/gi, '').replace(/\s*[·,;/-]\s*$/, '').trim();   /* no amounts anywhere in the EMR */
+const NOT_PKG = /business|permit|peme|pre-?employ|allergy/i;   /* not shown as package checkboxes (still found with the search box) */
 let CAT = (() => { try { return JSON.parse(localStorage.getItem('hhCat') || '[]').map(x => ({ ...x, price: undefined, notes: noPrice(x.notes) })); } catch (e) { return []; } })(), catAt = 0;
 async function loadCat(force) {
   if (!force && (Date.now() - catAt < 10 * 60000 || !navigator.onLine)) return;
@@ -224,6 +225,11 @@ async function addFromMain(r, d, items) {
   if (ex) {   /* vitals typed or changed at reception after the patient came over: follow Main, unless someone changed them here */
     const here = ex.vitals || {}, fromMain = ex.vitalsSrc === 'main' || !Object.keys(here).length;
     if (hasMv && fromMain && JSON.stringify(here) !== JSON.stringify(mv)) db.set('visits', vid, { vitals: mv, vitalsSrc: 'main' }).catch(() => {});
+    /* address typed at reception after the patient was already on the list: copy it to the visit and the patient (for the Rx) */
+    if (r.address && !ex.paddr) {
+      db.set('visits', vid, { paddr: r.address }).catch(() => {});
+      if (ex.pid) db.get('patients', ex.pid).then(pt => { if (pt && !pt.addr) return db.set('patients', ex.pid, { addr: r.address }); }).catch(() => {});
+    }
     return;
   }
   let p = r.no ? (await db.find('patients', [['no', '==', r.no]], 1).catch(() => []))[0] : null;
@@ -633,7 +639,7 @@ function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div
 P.lab = n => {
   loadCat();
   const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}</label>`;   /* test names only: doctors see this */
-  const pk = CAT.filter(x => x.pkg), bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
+  const pk = CAT.filter(x => x.pkg && !NOT_PKG.test(x.name)), bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
   const shown = new Set([...pk, ...bl, ...bi].map(x => x.name)), extra = sel.filter(x => !shown.has(x));
   return `<div class="split"><div class="card"><h2>Lab &amp; imaging to request</h2>
   <div class="labq"><input id="labQ" placeholder="Search all tests and imaging (e.g. TSH, KUB, thyroid ultrasound)" autocomplete="off" aria-label="Search tests and imaging"><div id="labRes"></div></div>
