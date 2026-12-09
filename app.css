@@ -1,3 +1,5 @@
+/* elements with the hidden attribute stay hidden (header, menu) */
+[hidden]{display:none!important}
 /* VOICE  calm and clinical; quick to scan between patients
    IDEA   the clinic's own chart folder: visit tabs on top, SOAP inside, one Rx pad design
    PICTURE the working app itself, with the printable sheet drawn live beside the form
@@ -350,3 +352,5 @@ button.stat{cursor:pointer}button.stat:hover{border-color:var(--red)}
 .step.ready{border-color:var(--line)}.step.ready .stn{background:var(--ink)}:root[data-theme=dark] .step.ready .stn{color:var(--bg)}
 .mainchip{display:inline-block;align-self:flex-start;margin:3px 0 1px;font-size:11.5px;font-weight:600;color:var(--ok);background:var(--okbg);border-radius:99px;padding:1px 8px}
 .mpend{border:2px solid var(--warn);background:var(--warnbg)}.mpend select{width:auto;min-height:34px;padding:4px 8px}
+
+.logo{flex:none}.logo img{width:auto;flex:none;object-fit:contain}
