@@ -399,3 +399,11 @@ td[data-l=Options]{min-width:150px}
 .trtbl input{width:100%;min-width:90px}
 pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height:1.6;background:var(--soft);border-radius:10px;padding:12px 14px;margin:0}
 .meter{height:10px;border-radius:99px;background:var(--soft);overflow:hidden;border:1px solid var(--line)}.meter i{display:block;height:100%}
+/* bigger text on the Rx and the lab & imaging request (A5) */
+.k-rx .sp,.k-lab .sp{font-size:1.02em}
+.k-rx .its{font-size:1.22em}.k-rx .its li{margin-bottom:3.6mm}.k-rx .its .sg{font-size:.92em}
+.k-rx .sx,.k-lab .sx{font-size:1em}
+.k-rx .sfu{font-size:1em}
+.k-lab .lt{font-size:1.25em}
+.k-lab .lg{font-size:1.22em}.k-lab .lg h4{font-size:.78em;margin:2mm 0 1mm}.k-lab .lg div{padding:.7mm 0}
+.k-lab .lg.two{columns:2;column-gap:6mm}
