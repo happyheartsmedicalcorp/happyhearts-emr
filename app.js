@@ -76,7 +76,7 @@ const pad = n => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
 const hm = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const stamp = () => today() + ' ' + hm();
-const fdate = s => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return MON[+m - 1] + ' ' + (+d) + ', ' + y; };
+const fdate = s => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return d ? m + '/' + d + '/' + y : String(s); };   /* mm/dd/yyyy everywhere */
 const age = b => { if (!b) return ''; const t = new Date(), x = new Date(b + 'T00:00'); let a = t.getFullYear() - x.getFullYear(); if (t.getMonth() < x.getMonth() || (t.getMonth() === x.getMonth() && t.getDate() < x.getDate())) a--; return a; };
 const isS2 = g => S2.some(k => String(g).toLowerCase().includes(k));
 const nkey = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -227,7 +227,8 @@ async function addFromMain(r, d, items) {
     return;
   }
   let p = r.no ? (await db.find('patients', [['no', '==', r.no]], 1).catch(() => []))[0] : null;
-  if (!p) p = await fromMain({ no: r.no, name: r.name, sex: r.sex, birthday: r.birthday });
+  if (!p) p = await fromMain({ no: r.no, name: r.name, sex: r.sex, birthday: r.birthday, address: r.address || '' });
+  else if (r.address && !p.addr) { p = { ...p, addr: r.address }; db.set('patients', p.id, { addr: r.address }).catch(() => {}); }   /* address typed at reception */
   if (S.today.some(v => v.pid === p.id && v.doctorId === d.id)) { const v0 = S.today.find(v => v.pid === p.id && v.doctorId === d.id); if (!v0.mainRef) db.set('visits', v0.id, { mainRef: r.ref }).catch(() => {}); return; }
   await db.set('visits', vid, { ...visitSnap(p), doctorId: d.id, clinicId: S.clinicId, date: today(), time: r.at || hm(), status: 'waiting', vitals: mv, vitalsSrc: hasMv ? 'main' : '', own: !!d.ownEmr, by: 'HappyHearts Main', from: 'main', mainRef: r.ref, mainNo: r.consultNo || r.procNo || '', mainItems: items.join(', '), created: stamp() }, false);
   toast(pname(p) + ' added from HappyHearts Main to ' + short(d) + '’s list');
@@ -307,9 +308,9 @@ function apeSheet(D) {
   const _a0 = 0, vt = D.vitals || {}, ck = on => on ? '&#9745;' : '&#9744;', rd = on => on ? '(&#10003;)' : '(&nbsp;&nbsp;)';
   const val = x => x ? esc(x) : '';
   const cell = (l, v, span) => `<td${span ? ` colspan="${span}"` : ''}><span class="al">${l}</span> ${val(v)}</td>`;
-  const sd = x => { if (!x) return ''; const [y, m, dd] = String(x).split('-'); return m + '/' + dd + '/' + y.slice(2); };
+  const sd = x => { if (!x) return ''; const [y, m, dd] = String(x).split('-'); return dd ? m + '/' + dd + '/' + y : String(x); };
   const sys = list => `<table class="at"><colgroup><col style="width:42%"><col style="width:5mm"><col style="width:5mm"><col></colgroup><tr><th>System</th><th>N</th><th>A</th><th>Findings</th></tr>${list.map(([k, l]) => { const x = (A.sys || {})[k] || {}; return `<tr><td>${l}</td><td class="c">${ck(x.s === 'N')}</td><td class="c">${ck(x.s === 'A')}</td><td>${val(x.f)}</td></tr>`; }).join('')}</table>`;
-  const dx = list => `<table class="at"><colgroup><col style="width:36%"><col style="width:14mm"><col></colgroup><tr><th>Test</th><th>Date</th><th>Result / interpretation</th></tr>${list.map(([k, l]) => { const x = (A.dx || {})[k] || {}; return `<tr><td>${k === 'oth' ? 'Other: ' + val(x.name) : l}</td><td class="nw">${sd(x.date)}</td><td>${val(x.res)}</td></tr>`; }).join('')}</table>`;
+  const dx = list => `<table class="at"><colgroup><col style="width:34%"><col style="width:19mm"><col></colgroup><tr><th>Test</th><th>Date</th><th>Result / interpretation</th></tr>${list.map(([k, l]) => { const x = (A.dx || {})[k] || {}; return `<tr><td>${k === 'oth' ? 'Other: ' + val(x.name) : l}</td><td class="nw">${sd(x.date)}</td><td>${val(x.res)}</td></tr>`; }).join('')}</table>`;
   const co = A.company ? esc(A.company) : 'the company named above';
   const W = n2 => D.blank ? '<div class="wl"></div>'.repeat(n2) : '';
   return `<div class="sheet A4 ape${D.blank ? ' blank' : ''}"><img class="wm" src="${LOGO}" alt=""><div class="ah"><div><img src="${LOGO}" alt="HappyHearts"><div class="aa">${esc((D.clinic || {}).addr || '')} | ${esc((D.clinic || {}).phone || '')}</div></div>
@@ -562,7 +563,7 @@ async function fromMain(r) {
   const ex = r.no ? (await db.find('patients', [['no', '==', r.no]], 1))[0] : null;
   if (ex) return ex;
   const id = db.newId('patients'), toTitle = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-  const p = { no: r.no || '', last: toTitle(last.trim()), first: toTitle(first), mid: '', sex: r.sex || '', bday: r.birthday || '', contact: r.contact || '', addr: '', allergies: '', key: nkey(last + first), pending: !r.no, created: stamp() };
+  const p = { no: r.no || '', last: toTitle(last.trim()), first: toTitle(first), mid: '', sex: r.sex || '', bday: r.birthday || '', contact: r.contact || '', addr: r.address || '', allergies: '', key: nkey(last + first), pending: !r.no, created: stamp() };
   db.set('patients', id, p).catch(fail);
   return { id, ...p };
 }
@@ -603,7 +604,7 @@ V.consult = () => {
   const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab & imaging', (n.labs || []).length || n.labOther], ['scan', 'Lab results', S.scans.length], ['mc', 'Medical certificate', (n.mc || {}).rem || (n.sent || {}).mc], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
   return head + vt + `<div class="st">${T.map(([k, l, dot]) => `<button data-act="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}${dot ? '<span class="dot"></span>' : ''}</button>`).join('')}</div>` + (P[S.tab] || P.soap)(n, v);
 };
-const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts reception on ${esc(q.labSentAt || '')}. Lab results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts yet. The secretary does this when the patient confirms it will be done here.</small>'; };
+const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts reception on ${esc(fdate(q.labSentAt) + ' ' + String(q.labSentAt || '').slice(11))}. Lab results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts yet. The secretary does this when the patient confirms it will be done here.</small>'; };
 const qChip = x => !x ? '' : x === 'new' ? '<span class="chip warn">In print queue</span>' : '<span class="chip ok">Printed</span>';
 const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to print queue</span>' : '';
 const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>${sentState(n, k)}</div><small class="mute">${label}</small>`;
@@ -631,7 +632,7 @@ P.rx = n => {
 function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
 P.lab = n => {
   loadCat();
-  const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}${it.notes ? ` <small class="mute">· ${esc(it.notes)}</small>` : ''}</label>`;
+  const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}</label>`;   /* test names only: doctors see this */
   const pk = CAT.filter(x => x.pkg), bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
   const shown = new Set([...pk, ...bl, ...bi].map(x => x.name)), extra = sel.filter(x => !shown.has(x));
   return `<div class="split"><div class="card"><h2>Lab &amp; imaging to request</h2>
@@ -647,7 +648,7 @@ P.lab = n => {
   ${sendBar('lab', n, 'Prints the request. If the patient will have it done at HappyHearts, the secretary sends it to reception from her print queue. Reception collects payment, and Main sends the lab tests to the Lab.')}</div>${prevCard('lab', n, 'Request preview')}</div>`;
 };
 const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs) || [];
-  return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${esc(x.group || (x.type === 'Procedure' ? 'Imaging' : 'Lab'))}${x.pkg ? ' · package' : ''}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts list. Type it under "Others not in the list".' : 'List not loaded yet.'}</div></div>`; };
+  return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${x.pkg ? 'Package' : x.type === 'Procedure' ? 'Imaging' : 'Lab'}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts list. Type it under "Others not in the list".' : 'List not loaded yet.'}</div></div>`; };
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
@@ -1234,11 +1235,12 @@ document.addEventListener('click', e => {
       n.rx = (n.rx || []).filter(r => r.g).concat(src.rx.filter(r => r.g).map(r => ({ ...r }))); touch(); S.hv = null; S.tab = 'rx'; render(); toast('Copied meds from ' + fdate(src.date)); break; }
     case 'send': sendQ(t.dataset.k); break;
     case 'q-sendlab': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
-      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Patient confirmed? Click again to send'; break; }
+      if (!t.dataset.sure) { t.dataset.sure = '1'; t.classList.add('pri'); t.textContent = 'Patient confirmed? Click again to send'; break; }
       if (!DEMO && !S.links.mainKey) { toast(errText(new Error('NOMAIN'))); break; }
-      t.disabled = true; secSendLab(q).catch(fail).finally(() => render()); break; }
+      t.disabled = true; t.classList.add('working'); t.innerHTML = '<span class="spin" aria-hidden="true"></span> Sending to reception…'; secSendLab(q).catch(fail).finally(() => render()); break; }
     case 'q-withdrawlab': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
       if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to withdraw'; break; }
+      t.disabled = true; t.classList.add('working'); t.innerHTML = '<span class="spin" aria-hidden="true"></span> Withdrawing…';
       main('draft_cancel', { ref: q.labRef }).then(r => {
         if (r.status === 'Done') { S.dst[q.labRef] = 'Done'; render(); return toast('Already encoded and paid at reception. Ask reception to cancel it in Main.', 8000); }
         delete S.dst[q.labRef];
