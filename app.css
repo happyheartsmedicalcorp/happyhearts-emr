@@ -384,3 +384,4 @@ td[data-l=Options]{min-width:150px}
 .labsel{margin:4px 0 8px}.labsel h3{font-size:13px;color:var(--mute);margin:6px 0 4px}
 .labsel .chip{display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px 0}
 .chip .cx{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;padding:0 2px;line-height:1}
+.btn.icon{padding:6px 9px}.btn.icon.sure{background:var(--red);color:#fff!important}
