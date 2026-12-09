@@ -17,12 +17,13 @@ const BASIC_LAB = [['CBC', /\bcbc\b|complete blood count/i], ['Urinalysis', /uri
   ['HbA1c', /hba1c|\ba1c\b/i], ['Lipid Profile', /lipid/i], ['Creatinine', /creatinine/i], ['BUN', /\bbun\b|urea nitrogen/i], ['Uric Acid', /uric|\bbua\b/i],
   ['SGPT (ALT)', /sgpt|\balt\b/i], ['SGOT (AST)', /sgot|\bast\b/i], ['Potassium', /potassium/i]];
 const BASIC_IMG = [['Chest X-ray PA', /chest|cxr/i], ['ECG 12-lead', /\becg\b|\bekg\b|12.?lead/i], ['2D Echo', /2d.?echo/i], ['Whole Abdomen Ultrasound', /whole.?abd/i]];
-let CAT = (() => { try { return JSON.parse(localStorage.getItem('hhCat') || '[]'); } catch (e) { return []; } })(), catAt = 0;
+const noPrice = t => String(t || '').replace(/(₱|\bphp\.?|\bp)\s?\d[\d,]*(\.\d+)?/gi, '').replace(/\s*[·,;/-]\s*$/, '').trim();   /* no amounts anywhere in the EMR */
+let CAT = (() => { try { return JSON.parse(localStorage.getItem('hhCat') || '[]').map(x => ({ ...x, price: undefined, notes: noPrice(x.notes) })); } catch (e) { return []; } })(), catAt = 0;
 async function loadCat(force) {
   if (!force && (Date.now() - catAt < 10 * 60000 || !navigator.onLine)) return;
   if (!DEMO && !(S.links && S.links.mainKey)) return;
   catAt = Date.now();
-  try { const l = await main('catalog', {}, 1); if (Array.isArray(l)) { const ch = JSON.stringify(l) !== JSON.stringify(CAT); CAT = l; try { localStorage.setItem('hhCat', JSON.stringify(l)); } catch (e) { } if (ch && S.view === 'consult' && S.tab === 'lab') render(); } } catch (e) { catAt = 0; console.warn('catalog', e); }
+  try { const l = await main('catalog', {}, 1); if (Array.isArray(l)) { l.forEach(x => { delete x.price; x.notes = noPrice(x.notes); }); const ch = JSON.stringify(l) !== JSON.stringify(CAT); CAT = l; try { localStorage.setItem('hhCat', JSON.stringify(l)); } catch (e) { } if (ch && S.view === 'consult' && S.tab === 'lab') render(); } } catch (e) { catAt = 0; console.warn('catalog', e); }
 }
 const catBy = name => { const k = String(name || '').toLowerCase().trim(); return CAT.find(x => x.name.toLowerCase() === k) || null; };
 /* the basic list, using Main's own name when it is in the Price List */
@@ -204,14 +205,15 @@ async function mainSync() {
     const list = await main('today', { date: today() }, 1), pend = [];
     for (const r of list || []) {
       const docs = {};
-      (r.items || []).forEach(i => { const d = matchDoctor(i.doctor); const k = d ? d.id : '?' + i.doctor; (docs[k] = docs[k] || { d, doctor: i.doctor, items: [] }).items.push(i.item || i.type); });
+      (r.items || []).filter(i => i.type !== 'Procedure' || String(i.doctor || '').trim()).forEach(i => { const d = matchDoctor(i.doctor); const k = d ? d.id : '?' + i.doctor; (docs[k] = docs[k] || { d, doctor: i.doctor, items: [] }).items.push(i.item || i.type); });
       for (const k of Object.keys(docs)) {
         const x = docs[k];
         if (!x.d) { pend.push({ r, doctor: x.doctor, items: x.items }); continue; }
         await addFromMain(r, x.d, x.items);
       }
     }
-    S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref)); S.mainAt = hm(); S.mainErr = '';
+    /* already on a doctor's list today (e.g. the consult) → no need to choose a doctor again */
+    S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref || (x.r.no && v.pno === x.r.no))); S.mainAt = hm(); S.mainErr = '';
     if (S.view === 'today') { const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }
   } catch (e) { S.mainErr = errText(e); console.warn('Main sync', e); }
   mainBusy = false;
@@ -571,8 +573,8 @@ V.queue = () => {
   const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
   const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
-  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
-    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '<span class="chip ok">Paid at reception ✓</span>' : `<span class="chip warn">Waiting at reception</span><button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost" data-act="q-del" data-qid="${q.id}" style="color:var(--red)">Delete</button>`}</div></td></tr>`;
+  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
+    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
   return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> only when the patient confirms it will be done at HappyHearts; reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
   <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
@@ -638,14 +640,14 @@ P.lab = n => {
   ${pk.length ? `<div class="labs"><h3>Packages</h3>${pk.map(ck).join('')}</div>` : ''}
   <div class="labs"><h3>Laboratory</h3>${bl.map(ck).join('')}</div>
   <div class="labs"><h3>Imaging &amp; ECG</h3>${bi.map(ck).join('')}</div>
-  ${CAT.length ? '' : `<small class="mute">HappyHearts Main's price list is not loaded yet${navigator.onLine ? '' : ' (no internet)'}. Search works once it loads.</small>`}
+  ${CAT.length ? '' : `<small class="mute">HappyHearts Main's list of tests is not loaded yet${navigator.onLine ? '' : ' (no internet)'}. Search works once it loads.</small>`}
   <label class="f" style="margin-top:10px">Others not in the list (typed)<input data-f="labOther" value="${esc(n.labOther)}" placeholder="e.g. a test done only outside"></label>
   <div class="sec">HAPPYHEARTS</div>
   <div id="labHHstate">${labHHState()}</div>
   ${sendBar('lab', n, 'Prints the request. If the patient will have it done at HappyHearts, the secretary sends it to reception from her print queue. Reception collects payment, and Main sends the lab tests to the Lab.')}</div>${prevCard('lab', n, 'Request preview')}</div>`;
 };
 const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs) || [];
-  return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${esc(x.group || (x.type === 'Procedure' ? 'Imaging' : 'Lab'))}${x.pkg ? ' · package' : ''}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts price list. Type it under "Others not in the list".' : 'Price list not loaded yet.'}</div></div>`; };
+  return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${esc(x.group || (x.type === 'Procedure' ? 'Imaging' : 'Lab'))}${x.pkg ? ' · package' : ''}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts list. Type it under "Others not in the list".' : 'List not loaded yet.'}</div></div>`; };
 P.scan = n => `<div class="card"><div class="head" style="margin:0 0 12px"><div><h2>Lab results</h2><small class="mute">Results from HappyHearts Lab load here; scan or photograph results from other labs.</small></div><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a></div>
   <div class="sec">HAPPYHEARTS LAB</div><div id="hhres">${labResHtml()}</div><button class="btn sm" data-act="lab-results">Check HappyHearts Lab results</button>
   <div class="sec">SCAN OR UPLOAD</div><div class="drop"><div class="fg" style="text-align:left"><label class="f">From<select id="scSrc"><option value="other">Other laboratory</option><option value="hh">HappyHearts Lab</option></select></label><label class="f">What test? (optional)<input id="scTest" placeholder="e.g. CBC, Lipid profile"></label><label class="f">Result date<input id="scDate" type="date" value="${today()}"></label></div>
@@ -918,7 +920,7 @@ V.admin = () => {
   <div class="sec">BEFORE GOING LIVE</div><button class="btn ghost" data-act="clear-practice" style="color:var(--red)">Clear practice records…</button><small class="mute" style="display:block">Deletes every patient, visit, note, certificate and print-queue item made while testing. Staff accounts, e-signatures and settings stay. A backup downloads first. Needs the restore passcode.</small>
   <small class="mute">Full backup: every patient, visit, consultation note, certificate and staff profile in one file. Excel export: a patients list and a visits list (with diagnosis) that open in Excel or Google Sheets. Scanned lab results are already in Google Drive.</small><div id="bkMsg"></div></div>
   <div class="card"><h2>Link to HappyHearts Main &amp; Lab</h2>
-  <p class="mute" style="margin-top:0"><b>Main</b>: patients of the day and vitals, patient numbers, the price list, and lab &amp; imaging requests to reception. Key: Main's Apps Script → run <b>registryNewKeyEmr</b>.</p>
+  <p class="mute" style="margin-top:0"><b>Main</b>: patients of the day and vitals, patient numbers, the list of tests, and lab &amp; imaging requests to reception. Key: Main's Apps Script → run <b>registryNewKeyEmr</b>.</p>
   <div class="fg"><label class="f">Main web app address (…/exec)<input id="lkMainUrl" value="${esc(S.links.mainUrl || '')}" autocomplete="off"></label><label class="f">Main key (HHR-…)<input id="lkMainKey" value="${esc(S.links.mainKey || '')}" autocomplete="off"></label></div>
   <p class="mute"><b>Lab</b>: lab results and scanned results in Google Drive. Key: Lab's Apps Script → EmrLink.gs → run <b>emrNewKey</b>.</p>
   <div class="fg"><label class="f">Lab web app address (…/exec)<input id="lkUrl" value="${esc(S.links.url || LAB_URL)}"></label><label class="f">Lab key (HH-…)<input id="lkKey" value="${esc(S.links.key || '')}" autocomplete="off"></label></div>
@@ -1260,7 +1262,7 @@ document.addEventListener('click', e => {
     case 'q-undone': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); db.set('queue', t.dataset.qid, { status: q && q.prints ? 'printed' : 'new', doneAt: '' }).catch(fail); break; }
     case 'q-del': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break;
       if (q.labRef) { toast(S.dst[q.labRef] === 'Done' ? 'This request was already paid at reception. Ask reception to cancel it in Main first.' : 'This request was sent to reception. Click Withdraw first.', 6000); break; }
-      if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to delete'; break; }
+      if (!t.dataset.sure) { t.dataset.sure = '1'; t.classList.add('sure'); toast('Click the trash icon again to delete'); break; }
       db.set('queue', q.id, { status: 'deleted', deletedAt: stamp(), deletedBy: S.me.name, day: today() }).then(() => toast('Deleted from the print queue')).catch(fail); break; }
     case 'q-edit': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break; const P0 = q.sheet.patient || {};
       modal(`<h2>Edit before printing · ${KIND[q.kind]}</h2><p class="mute" style="margin-top:4px">Patient details and date only. To change medicines, tests or the diagnosis, ask ${esc(short(q.sheet.doctor))} to change it in the consult and send it again.</p>
