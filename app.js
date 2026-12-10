@@ -16,7 +16,7 @@ const FASTING = ['FBS', 'Lipid profile', '75 g OGTT'];
 const BASIC_LAB = [['CBC', /\bcbc\b|complete blood count/i], ['Urinalysis', /urinalysis|^ua\b/i], ['Fecalysis', /fecalysis|^fa\b|stool exam/i], ['FBS', /\bfbs\b|fasting blood sugar/i],
   ['HbA1c', /hba1c|\ba1c\b/i], ['Lipid Profile', /lipid/i], ['Creatinine', /creatinine/i], ['BUN', /\bbun\b|urea nitrogen/i], ['Uric Acid', /uric|\bbua\b/i],
   ['SGPT (ALT)', /sgpt|\balt\b/i], ['SGOT (AST)', /sgot|\bast\b/i], ['Potassium', /potassium/i]];
-const BASIC_IMG = [['Chest X-ray PA', /chest|cxr/i], ['ECG 12-lead', /\becg\b|\bekg\b|12.?lead/i], ['2D Echo', /2d.?echo/i], ['Whole Abdomen Ultrasound', /whole.?abd/i]];
+const BASIC_IMG = [['Chest X-ray PA', /chest|cxr/i], ['Whole Abdomen Ultrasound', /whole.?abd/i], ['ECG 12-lead', /\becg\b|\bekg\b|12.?lead/i], ['2D Echo', /2d.?echo/i]];
 const noPrice = t => String(t || '').replace(/(₱|\bphp\.?|\bp)\s?\d[\d,]*(\.\d+)?/gi, '').replace(/\s*[·,;/-]\s*$/, '').trim();   /* no amounts anywhere in the EMR */
 const NOT_PKG = /business|permit|peme|pre-?employ|allergy/i;   /* not shown as package checkboxes (still found with the search box) */
 let CAT = (() => { try { return JSON.parse(localStorage.getItem('hhCat') || '[]').map(x => ({ ...x, price: undefined, notes: noPrice(x.notes) })); } catch (e) { return []; } })(), catAt = 0;
@@ -189,9 +189,10 @@ function demoLab(action, p) {
   if (action === 'emr_patient_results') return [{ vid: 'demo-x1', ref: '', date: today(), status: 'Partial', pending: ['CBC'], results: [{ name: 'Blood Chemistry', rows: [{ n: 'FBS', v: '5.9', u: 'mmol/L', flag: 'H', ref: '3.9 - 5.8' }, { n: 'Cholesterol', v: '5.1', u: 'mmol/L', ref: '< 5.2' }] }],
     pendingImg: [{ exam: '2D Echo with Doppler', kind: 'echo' }],
     imaging: [{ id: 'im1', exam: 'Whole Abdomen Ultrasound', kind: 'utz', typed: true, by: 'JOHN ROYCE D. GNILO, MD, FPCR', date: today(), findings: 'Liver: Normal in size. Mildly increased echogenicity.\nGallbladder: An echogenic focus measuring 1.2 cm.\n\nRIGHT KIDNEY\nNormal in size.', impression: '1. Cholelithiasis, measuring 1.2 cm.\n2. Mild fatty infiltration of the liver.' },
-      { id: 'im2', exam: 'Chest PA X-ray', kind: 'xray', typed: false, by: '', date: today() },
+      { id: 'im2', exam: 'Chest PA X-ray', kind: 'xray', typed: false, by: 'JOHN ROYCE D. GNILO, MD, FPCR', date: today(), findings: 'Both lung fields are clear.\nHeart is not enlarged.\nThe diaphragm and sulci are intact.', impression: '1. Normal chest.' },
       { id: 'im3', exam: '12-Lead ECG', kind: 'ecg', typed: true, by: 'JUAN DELA CRUZ, MD, FPCC', date: today(), findings: '', impression: '1. Sinus rhythm.\n2. Left anterior fascicular block.' }] }];
   if (action === 'emr_results') return (p.refs || []).map(r => ({ ref: r, status: 'Partial', pending: ['CBC'], results: [], imaging: [{ id: 'im1', exam: 'Whole Abdomen Ultrasound', by: 'DEMO RADIOLOGIST, MD', findings: 'Liver: Normal in size.\nGallbladder: No stones.', impression: '1. Normal whole abdomen ultrasound.' }] }));
+  if (action === 'emr_pdf') return { name: 'demo-report.pdf', b64: 'JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAyNzYgPj4Kc3RyZWFtCkJUIC9GMSAxOCBUZiA3MiA3MjAgVGQgKEhhcHB5SGVhcnRzIC0gREVQQVJUTUVOVCBPRiBSQURJT0xPR1kpIFRqIEVUIEJUIC9GMSAxMiBUZiA3MiA2OTAgVGQgKENoZXN0IFBBIFgtcmF5ICAoZGVtbyB1cGxvYWRlZCByZXBvcnQpKSBUaiBFVCBCVCAvRjEgMTEgVGYgNzIgNjYwIFRkIChGSU5ESU5HUzogTHVuZ3MgYXJlIGNsZWFyLiBIZWFydCBpcyBub3QgZW5sYXJnZWQuKSBUaiBFVCBCVCAvRjEgMTEgVGYgNzIgNjQwIFRkIChJTVBSRVNTSU9OOiBOb3JtYWwgY2hlc3QuKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDU2OCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjYzOAolJUVPRg==', foot: p.img ? 'Electronically signed and released by HappyHearts MEDICAL & DIAGNOSTIC CENTER (demo)' : '' };
   if (action === 'emr_storage') return { used: 2.3 * 1073741824, limit: 15 * 1073741824, emr: 0.12 * 1073741824 };
   if (action === 'emr_scan_upload') { const id = 'f' + Date.now(); try { R.files[id] = { mime: p.mime, b64: p.b64 }; put(); } catch (e) {} return { fileId: id }; }
   if (action === 'emr_scan_get') { const f = R.files[p.fileId]; if (!f) throw new Error('File not found'); return { name: 'scan', mime: f.mime, b64: f.b64 }; }
@@ -728,7 +729,7 @@ function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div
 P.lab = n => {
   loadCat();
   const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}</label>`;   /* test names only: doctors see this */
-  const pk = CAT.filter(x => x.pkg && !NOT_PKG.test(x.name)), bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
+  const pk = CAT.filter(x => x.pkg && !NOT_PKG.test(x.name)).sort((a, b) => (/^chem/i.test(b.name) - /^chem/i.test(a.name)) || a.name.localeCompare(b.name, undefined, { numeric: true })),   /* chem packages first */ bl = basicItems(BASIC_LAB, 'Lab'), bi = basicItems(BASIC_IMG, 'Procedure');
   const shown = new Set([...pk, ...bl, ...bi].map(x => x.name)), extra = sel.filter(x => !shown.has(x));
   return `<div class="split"><div class="card"><h2>Lab &amp; imaging to request</h2>
   <div class="labq"><input id="labQ" placeholder="Search all tests and imaging (e.g. TSH, KUB, thyroid ultrasound)" autocomplete="off" aria-label="Search tests and imaging"><div id="labRes"></div></div>
@@ -768,7 +769,7 @@ function imgCards(grp) {
   R.list.forEach(x => {
     (x.imaging || []).filter(inG).forEach(m => { const k = ikOf(m), ecg = k === 'ecg';
       out.push(`<div class="imr"><div class="ih">${ktag(k)}<b>${esc(m.exam)}</b><span class="who">${m.by ? esc(m.by) + ' · ' : ''}${esc(fdate(m.date || x.date))}</span><span class="grow"></span><button class="btn sm" data-act="lab-pdf" data-ref="${esc(x.ref)}" data-vid="${esc(x.vid || '')}" data-img="${esc(m.id)}">Open report</button></div>` +
-        (m.typed ? `<div class="ib">${ecg ? '' : `<div class="lbl">FINDINGS</div>${fmtFind(m.findings)}<div class="imp">`}<div class="lbl">${ecg ? 'INTERPRETATION' : 'IMPRESSION'}</div>${String(m.impression || '').split('\n').map(l => `<div>${esc(l)}</div>`).join('')}${ecg ? '<div class="mute" style="font-size:12px;margin-top:6px">The original ECG tracing is kept at the clinic.</div>' : '</div>'}</div>` : `<div class="ib mute" style="font-size:13px">${grp === 'cardio' ? 'Uploaded report' : 'Radiologist\'s report'} (PDF) · press Open report</div>`) + '</div>'); });
+        (m.findings || m.impression ? `<div class="ib">${ecg || !m.findings ? '' : `<div class="lbl">FINDINGS</div>${fmtFind(m.findings)}<div class="imp">`}<div class="lbl">${ecg ? 'INTERPRETATION' : 'IMPRESSION'}</div>${String(m.impression || '').split('\n').map(l => `<div>${esc(l)}</div>`).join('')}${ecg ? '<div class="mute" style="font-size:12px;margin-top:6px">The original ECG tracing is kept at the clinic.</div>' : m.findings ? '</div>' : ''}</div>` : `<div class="ib mute" style="font-size:13px">${grp === 'cardio' ? 'Uploaded report' : 'Radiologist\'s report'} (PDF) · press Open report</div>`) + '</div>'); });
     (x.pendingImg || []).filter(inG).forEach(m => { const k = ikOf(m); out.push(`<div class="imr"><div class="ih">${ktag(k)}<b>${esc(m.exam)}</b><span class="who">Requested ${esc(fdate(x.date))}</span><span class="grow"></span><span class="chip warn">⏳ Waiting for the ${grp === 'cardio' ? 'cardiologist' : 'radiologist'}</span></div></div>`); });
   });
   return out.join('') || `<div class="empty">No HappyHearts ${grp === 'cardio' ? 'ECG or 2D echo' : 'X-ray or ultrasound'} results for this patient yet.</div>`;
@@ -792,6 +793,15 @@ P.scan = n => { const t = S.rtab || 'lab', c = resultsCounts(), seg = (k, l) => 
   <div class="sec">THIS PATIENT'S RESULTS FROM OTHER LABS (UPLOADED / TYPED)</div>${scanGrid(S.scans, true)}`}</div>`; };
 /* "Electronically signed and released …" note added to X-ray / ultrasound / ECG / 2D echo reports when opened */
 function pdfLib() { if (window.PDFLib) return Promise.resolve(window.PDFLib); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'; s.onload = () => res(window.PDFLib); s.onerror = () => rej(new Error('Could not load the PDF tool.')); document.head.appendChild(s); }); }
+/* the uploaded report drawn as pictures inside the card (pdf.js, loaded only when needed) */
+function pdfJs() { if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib); return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js'; s.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js'; } catch (e) { } res(window.pdfjsLib); }; s.onerror = () => rej(new Error('Could not load the PDF viewer. Use Open report.')); document.head.appendChild(s); }); }
+async function pdfPages(el, b64) {
+  if (!el) return; const L = await pdfJs(), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const doc = await L.getDocument({ data: u8 }).promise; el.innerHTML = '';
+  for (let n = 1; n <= Math.min(doc.numPages, 4); n++) { const pg = await doc.getPage(n), w = Math.min(el.clientWidth || 700, 820), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: w / vp0.width * (window.devicePixelRatio || 1) });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.cssText = 'width:100%;max-width:820px;display:block;margin:0 auto 8px;border:1px solid var(--line);border-radius:6px;background:#fff'; el.appendChild(c);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; }
+}
 async function stampFoot(b64, text) {
   if (!text) return b64;
   try {
@@ -1125,7 +1135,7 @@ function addToday() {
   S.sel = null; S.q = ''; S.ci = {}; render(); toast('Added to ' + short(staffById(did)) + '’s list');
 }
 async function openVisit(vid) {
-  S.vid = vid; S.hv = null; S.tab = 'soap'; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; render(); scrollTo(0, 0);
+  S.vid = vid; S.hv = null; S.tab = 'soap'; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
   try {
     const v = await db.get('visits', vid); if (!v) throw new Error('Visit not found');
     S.visit = v;
@@ -1429,6 +1439,10 @@ document.addEventListener('click', e => {
     case 'lab-rm': { if (!n) break; n.labs = (n.labs || []).filter(x => x !== t.dataset.name); touch(); render(); break; }
     case 'lab-pdf': { const w = window.open('', '_blank'); lab('emr_pdf', { ref: t.dataset.ref, vid: t.dataset.vid || '', img: t.dataset.img || '' }).then(r => stampFoot(r.b64, r.foot)).then(b => { const u = URL.createObjectURL(b64Blob(b, 'application/pdf')); if (w) w.location = u; else window.open(u, '_blank'); }).catch(e => { if (w) w.close(); fail(e); }); break; }
     case 'rtab': S.rtab = t.dataset.r; render(); break;
+    case 'img-show': { S.imgView = S.imgView || {}; S.imgView[t.dataset.img] = 1; const id = t.dataset.img, rq = { ref: t.dataset.ref, vid: t.dataset.vid || '', img: id }; render();
+      (S.imgPdf && S.imgPdf[id] ? Promise.resolve(S.imgPdf[id]) : lab('emr_pdf', rq).then(r => stampFoot(r.b64, r.foot)).then(b => { S.imgPdf = S.imgPdf || {}; S.imgPdf[id] = b; return b; }))
+        .then(b => pdfPages($('#ipv-' + id), b)).catch(e => { const el = $('#ipv-' + id); if (el) el.innerHTML = '<span class="mute">' + esc(errText(e)) + '</span>'; }); break; }
+    case 'img-hide': if (S.imgView) delete S.imgView[t.dataset.img]; render(); break;
     case 'mc-relink': n.mc.dx = null; touch(); render(); break;
     case 'ape-allnormal': n.ape = n.ape || {}; APE_SYS.forEach(([k]) => { setP(n.ape, 'sys.' + k + '.s', 'N'); }); touch(); render(); break;
     case 'ape-assess': n.ape = n.ape || {}; n.ape.assess = n.a || ''; touch(); render(); break;

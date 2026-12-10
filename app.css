@@ -428,3 +428,8 @@ pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height
 @media(max-width:600px){.futbl{table-layout:auto}.futbl colgroup{display:none}.futbl td.fuacts{padding-inline-start:0}.futbl td.fuacts::before{display:none}.fuacts>div{justify-content:stretch;flex-wrap:wrap}.fuacts .btn{flex:1 1 40%;justify-content:center}}
 .fuundo{width:32px;height:32px;flex:0 0 32px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:99px;font-size:17px;line-height:1;cursor:pointer}.fuundo:hover{border-color:var(--red);color:var(--red)}
 @media(max-width:600px){.fuacts .fuundo{flex:0 0 36px;height:36px}}
+/* lab & imaging request: title biggest, then section names, then the tests */
+.k-lab .lt{font-size:1.55em}.k-lab .lg{font-size:1em}.k-lab .lg h4{font-size:1.12em;color:#333;margin:2.2mm 0 1mm}.k-lab .lg div{font-size:.98em;padding:.6mm 0}
+.futbl td[data-l="Reason"]{font-size:12px;line-height:1.4}
+/* same title size on every printout: larger than the section names, smaller than before */
+.k-lab .lt,.k-mc .lt{font-size:1.25em}
