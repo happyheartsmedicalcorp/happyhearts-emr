@@ -192,6 +192,7 @@ function demoMain(action, p) {
   const k = 'hhemr-demo-main'; let R; try { R = JSON.parse(localStorage.getItem(k)) || { n: 200, list: [], drafts: {} }; } catch (e) { R = { n: 200, list: [], drafts: {} }; }
   const put = () => localStorage.setItem(k, JSON.stringify(R));
   if (action === 'ping') return { ok: true, by: 'Clinic EMR (demo)' };
+  if (action === 'void') { R.voided = (R.voided || []).concat(p.ref); put(); return { status: 'Deleted' }; }
   if (action === 'catalog') return [['L1', 'CBC', 'Lab', 'Hematology'], ['L2', 'Urinalysis', 'Lab', 'Clinical Microscopy'], ['L3', 'Fecalysis', 'Lab', 'Clinical Microscopy'], ['L4', 'FBS', 'Lab', 'Chemistry'], ['L5', 'HbA1c', 'Lab', 'Chemistry'],
     ['L6', 'Lipid Profile', 'Lab', 'Chemistry'], ['L7', 'Creatinine', 'Lab', 'Chemistry'], ['L8', 'BUN', 'Lab', 'Chemistry'], ['L9', 'Uric Acid (BUA)', 'Lab', 'Chemistry'], ['L10', 'SGPT', 'Lab', 'Chemistry'], ['L11', 'SGOT', 'Lab', 'Chemistry'],
     ['L12', 'Potassium', 'Lab', 'Chemistry'], ['L13', 'TSH', 'Lab', 'Send-in', 'thyroid'], ['L14', 'FT4', 'Lab', 'Send-in', 'thyroid'], ['L15', 'HBsAg Screening', 'Lab', 'Serology'], ['L16', 'Dengue NS1', 'Lab', 'Serology'],
@@ -201,7 +202,7 @@ function demoMain(action, p) {
     .map(([id, name, type, group, aliases, notes]) => ({ id, name, type, group, aliases: aliases || '', notes: notes || '', pkg: group === 'Packages', price: 0 }));
   if (action === 'find') { const q = nkey(p.q); return R.list.filter(x => p.no ? x.no === p.no : q && nkey(x.name).includes(q)); }
   if (action === 'ensure') { let x = R.list.find(y => nkey(y.name) === nkey(p.name) && y.birthday === p.birthday); if (!x) { x = { no: 'H26-' + (++R.n), name: p.name, birthday: p.birthday, sex: p.sex, contact: p.contact || '' }; R.list.push(x); put(); } return x; }
-  if (action === 'today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', vitals: { bp: '130/85', hr: '88', temp: '36.8', wt: '62' }, items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }, { ref: 'V-DEMO-2', no: '', name: 'REYES, CARLO', sex: 'M', birthday: '1979-11-02', consultNo: 'C26-0013', at: '10:45', vitals: { bp: '120/80' }, items: [{ type: 'Consult', item: 'Consultation – Pedia', doctor: 'Pamela Grace S. Sucaldito-Purugganan, MD' }] }];
+  if (action === 'today') return [{ ref: 'V-DEMO-1', no: 'H26-004', name: 'GARCIA, ANA MARIE', sex: 'F', birthday: '1990-06-15', consultNo: 'C26-0012', at: '10:30', vitals: { bp: '130/85', hr: '88', temp: '36.8', wt: '62' }, items: [{ type: 'Consult', item: 'Consultation', doctor: 'Dra. Gnilo-Dimaculangan' }] }, { ref: 'V-DEMO-2', no: '', name: 'REYES, CARLO', sex: 'M', birthday: '1979-11-02', consultNo: 'C26-0013', at: '10:45', vitals: { bp: '120/80' }, items: [{ type: 'Consult', item: 'Consultation – Pedia', doctor: 'Pamela Grace S. Sucaldito-Purugganan, MD' }] }].filter(x => !(R.voided || []).includes(x.ref));
   if (action === 'draft') { R.drafts[p.ref] = 'Pending'; put(); return { id: 'D-' + p.ref, status: 'Pending' }; }
   if (action === 'draft_cancel') { const st = R.drafts[p.ref] || 'NotFound'; if (st === 'Pending') { R.drafts[p.ref] = 'Withdrawn'; put(); return { status: 'Withdrawn' }; } return { status: st }; }
   if (action === 'draft_status') return (p.refs || []).filter(r => R.drafts[r]).map(r => ({ ref: r, status: R.drafts[r] }));
@@ -238,6 +239,7 @@ async function mainSync() {
     for (const r of list || []) {
       const docs = {};
       (r.items || []).filter(i => i.type !== 'Procedure' || String(i.doctor || '').trim()).forEach(i => { const d = matchDoctor(i.doctor); const k = d ? d.id : '?' + i.doctor; (docs[k] = docs[k] || { d, doctor: i.doctor, items: [] }).items.push(i.item || i.type); });
+      r.docIds = Object.values(docs).filter(x => x.d).map(x => x.d.id);
       for (const k of Object.keys(docs)) {
         const x = docs[k];
         if (!x.d) { pend.push({ r, doctor: x.doctor, items: x.items }); continue; }
@@ -245,12 +247,32 @@ async function mainSync() {
         await addFromMain(r, x.d, x.items);
       }
     }
+    /* deleted in HappyHearts Main: a waiting patient from Main leaves today's list here too */
+    const refs = new Set((list || []).map(r => r.ref));
+    for (const v of S.today.filter(v => v.from === 'main' && v.mainRef && v.status === 'waiting' && !refs.has(v.mainRef)))
+      await db.set('visits', v.id, { status: 'removed', removedBy: 'HappyHearts Main', removedAt: stamp(), removeReason: 'Deleted in HappyHearts Main' }).catch(() => {});
     /* already on a doctor's list today (e.g. the consult) → no need to choose a doctor again */
     if (isDoc()) { S.mainAt = hm(); S.mainErr = ''; mainBusy = false; return; }
     S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref || (x.r.no && v.pno === x.r.no))); S.mainAt = hm(); S.mainErr = '';
     if (S.view === 'today') { const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }
   } catch (e) { S.mainErr = errText(e); console.warn('Main sync', e); }
   mainBusy = false;
+}
+/* delete today's entry (admin / secretary, reason + own PIN); a Main entry is voided in Main too */
+async function delVisit(id) {
+  const v = S.today.find(x => x.id === id), er = m => { const e = $('#dvErr'); if (e) { e.hidden = false; e.textContent = m; } };
+  if (!v) { closeModal(); return; }
+  const why = ($('#dvWhy') || {}).value.trim(), pin = ($('#dvPin') || {}).value.trim(), alsoMain = !!($('#dvMain') && $('#dvMain').checked);
+  if (why.length < 3) return er('Type the reason for deleting.');
+  if (!pin) return er('Type your PIN.');
+  if (v.status !== 'waiting') return er('The doctor already started this consult, so it cannot be deleted.');
+  try { await db.changePw(pin, pin); } catch (e) { return er(/credential|password|auth\/wrong|invalid/i.test(String((e && (e.code || e.message)) || '')) ? 'Wrong PIN.' : errText(e)); }
+  if (alsoMain) { try { await main('void', { ref: v.mainRef, reason: why, by: S.me.name }, 1); } catch (e) { return er(errText(e)); } }
+  try {
+    if (v.from === 'main') await db.set('visits', v.id, { status: 'removed', removedBy: S.me.name, removedAt: stamp(), removeReason: why, mainVoided: alsoMain });
+    else await db.del('visits', v.id);
+  } catch (e) { return er(errText(e)); }
+  closeModal(); toast(v.pname + ' deleted' + (alsoMain ? ' (also in HappyHearts Main)' : ''));
 }
 async function addFromMain(r, d, items) {
   const vid = ('m_' + r.ref + '_' + d.id).replace(/[^A-Za-z0-9_-]/g, ''), mv = r.vitals || {}, hasMv = Object.keys(mv).length > 0;
@@ -266,6 +288,11 @@ async function addFromMain(r, d, items) {
     }
     return;
   }
+  /* the same Main entry is already on today's list (moved to another doctor here, or the doctor was changed in Main): no second entry */
+  const same = (await db.find('visits', [['mainRef', '==', r.ref]]).catch(() => [])).filter(v => v.date === today() && v.status !== 'removed');
+  if (same.some(v => v.doctorId === d.id)) return;
+  const mv2 = same.find(v => v.status === 'waiting' && !(r.docIds || []).includes(v.doctorId) && v.movedFrom === undefined);
+  if (mv2) { await db.set('visits', mv2.id, { doctorId: d.id, own: !!d.ownEmr, movedBy: 'HappyHearts Main', movedAt: stamp() }); toast(mv2.pname + ' moved to ' + short(d) + '’s list (changed in Main)'); return; }
   let p = r.no ? (await db.find('patients', [['no', '==', r.no]], 1).catch(() => []))[0] : null;
   if (!p) p = await fromMain({ no: r.no, name: r.name, sex: r.sex, birthday: r.birthday, address: r.address || '' });
   else if (r.address && !p.addr) { p = { ...p, addr: r.address }; db.set('patients', p.id, { addr: r.address }).catch(() => {}); }   /* address typed at reception */
@@ -593,7 +620,7 @@ const stChip = v => v.status === 'done' ? '<span class="chip ok">Done</span>' : 
 const docsHere = () => S.staff.filter(d => d.role === 'doctor' && d.active);
 
 const stat = (n, l, cls, act) => `<${act ? `button ${act}` : 'div'} class="stat ${cls || ''}"><b>${n}</b><span>${l}</span></${act ? 'button' : 'div'}>`;
-const pRow = (v, acts, doc) => `<div class="prow st-${v.status}"><div class="tm">${esc(v.time || '')}</div><div class="who">${ptLine(v)}${v.from === 'main' ? `<span class="mainchip" title="Encoded in HappyHearts Main${v.mainNo ? ' · ' + esc(v.mainNo) : ''}">From Main${v.mainNo ? ' · ' + esc(v.mainNo) : ''}${v.mainItems ? ' · ' + esc(v.mainItems) : ''}</span>` : ''}<span class="vmini">${doc ? `<b>${esc(short(staffById(v.doctorId)))}</b> · ` : ''}${vmini(v.vitals)}</span></div><div class="acts">${v.own ? '<span class="chip warn">Own EMR</span>' : ''}${stChip(v)}${acts}</div></div>`;
+const pRow = (v, acts, doc) => `<div class="prow st-${v.status}"><div class="tm">${esc(v.time || '')}</div><div class="who">${ptLine(v)}${v.from === 'main' ? `<span class="mainchip" title="Encoded in HappyHearts Main${v.mainNo ? ' · ' + esc(v.mainNo) : ''}">From Main${v.mainNo ? ' · ' + esc(v.mainNo) : ''}${v.mainItems ? ' · ' + esc(v.mainItems) : ''}</span>` : ''}<span class="vmini">${doc ? `<b>${esc(short(staffById(v.doctorId)))}</b> · ` : ''}${vmini(v.vitals)}</span></div><div class="acts">${v.own && !String(acts).includes('data-act="owntog"') ? '<span class="chip warn">Own EMR</span>' : ''}${stChip(v)}${acts}</div></div>`;
 V.today = () => {
   const c = cl(S.clinicId), t = today(), L = S.today, cnt = s => L.filter(v => v.status === s).length;
   if (isDoc()) {
@@ -606,7 +633,7 @@ V.today = () => {
   }
   const docs = docsHere(), sp = S.sel, n = S.qNew.length, df = docs.some(d => d.id === S.df) ? S.df : '';
   const list = L.filter(v => !df || v.doctorId === df).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
-  const acts = v => `${v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button>` : ''}<button class="btn sm" data-act="vitals" data-vid="${v.id}">Vitals</button>${v.status === 'waiting' ? `<button class="btn sm ghost" data-act="remove" data-vid="${v.id}">Remove</button>` : ''}`;
+  const acts = v => `${v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button>` : ''}${v.status !== 'done' ? `<button class="btn sm${v.own ? ' ownon' : ''}" data-act="owntog" data-vid="${v.id}" title="${v.own ? 'The doctor records this visit in their own EMR. Click to turn off.' : 'Click if the doctor records this visit in their own EMR'}">${v.own ? '✓ Own EMR' : 'Own EMR'}</button>` : ''}<button class="btn sm" data-act="vitals" data-vid="${v.id}">Vitals</button>${v.status === 'waiting' ? `<button class="btn sm" data-act="chdoc" data-vid="${v.id}" title="Move to another doctor">⇄ Doctor</button><button class="btn sm ghost" data-act="delv" data-vid="${v.id}" style="color:var(--red)" title="Delete this entry (reason and PIN)">🗑 Delete</button>` : ''}`;
   const pill = (id, l, k) => `<button class="${df === id ? 'on' : ''}" data-act="df" data-d="${id}">${l} <span>${k}</span></button>`;
   const ao = !!S.addOpen;
   return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">Today at the clinic · ${fdate(t)}</div></div><div class="acts"><button class="btn" data-act="main-now" title="Patients encoded at reception appear by themselves every minute">↻ Get from Main${S.mainAt ? ` <small class="mute" style="font-weight:400">· ${esc(S.mainAt)}</small>` : ''}</button></div></div>
@@ -1580,6 +1607,26 @@ document.addEventListener('click', e => {
     case 'add-today': addToday(); break;
     case 'remove': { const v = S.today.find(x => x.id === t.dataset.vid); if (v && v.from === 'main') db.set('visits', v.id, { status: 'removed', removedBy: S.me.name, removedAt: stamp() }).catch(fail); else db.del('visits', t.dataset.vid).catch(fail); break; }
     case 'vitals': { const v = S.today.find(x => x.id === t.dataset.vid); if (v) modal(vitalsForm(v)); break; }
+    case 'delv': { const v = S.today.find(x => x.id === t.dataset.vid); if (!v) break; if (v.status !== 'waiting') { toast('Only a waiting patient can be deleted'); break; }
+      const fm = v.from === 'main' && v.mainRef;
+      modal(`<h2 style="color:var(--red)">Delete this entry?</h2><p class="mute">${esc(v.pname)} · ${esc(v.pno || 'number pending')} · today ${esc(v.time || '')} · ${esc(short(staffById(v.doctorId)) || '')}</p>
+      <div class="one">${fm ? `<label class="ck"><input type="checkbox" id="dvMain" checked> Also delete in HappyHearts Main${v.mainNo ? ' (' + esc(v.mainNo) + (v.mainItems ? ' · ' + esc(v.mainItems) : '') + ')' : ''}</label><small class="mute" style="display:block;margin:-4px 0 6px 26px">Kept in Main as Void with your name and reason; not counted in the census or income.</small>` : ''}
+      <label class="f">Reason for deleting *<input id="dvWhy" maxlength="200" placeholder="e.g. Wrong patient, duplicate entry"></label>
+      <label class="f">Your PIN *<input id="dvPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+      <div class="note">Only a waiting patient (not yet seen). The patient record and earlier visits stay.${fm ? ' If the Main entry also has lab tests or procedures, delete it in Main instead.' : ''}</div><div id="dvErr" class="alert" hidden></div></div>
+      <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="delv-go" data-vid="${v.id}" style="background:var(--red);border-color:var(--red)">Delete entry</button><button class="btn" data-act="close">Cancel</button></div>`); setTimeout(() => { const w = $('#dvWhy'); if (w) w.focus(); }, 50); break; }
+    case 'delv-go': t.disabled = true; busy(delVisit(t.dataset.vid)).finally(() => { t.disabled = false; }); break;
+    case 'owntog': { const v = S.today.find(x => x.id === t.dataset.vid); if (!v || v.status === 'done') break; db.set('visits', v.id, { own: !v.own }).catch(fail); toast(v.own ? v.pname + ': back to this EMR' : v.pname + ': Own EMR (the secretary marks it done)'); break; }
+    case 'chdoc': { const v = S.today.find(x => x.id === t.dataset.vid); if (!v) break; if (v.status !== 'waiting') { toast('Only a waiting patient can move to another doctor'); break; }
+      const ds = docsHere().filter(d => d.id !== v.doctorId); if (!ds.length) { toast('No other doctor in Staff'); break; }
+      modal(`<h2>Change doctor · ${esc(v.pname)}</h2><p class="mute">${esc(v.pno || 'number pending')}${v.from === 'main' ? ' · From Main' + (v.mainNo ? ' · ' + esc(v.mainNo) : '') : ''} · now with <b>${esc(short(staffById(v.doctorId)) || '—')}</b></p>
+      <div class="one"><label class="f">Move to<select id="cdDoc">${ds.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select></label>
+      <label class="ck"><input type="checkbox" id="cdOwn"${ds[0].ownEmr ? ' checked' : ''}> Doctor records this visit in their own EMR</label>
+      <div class="note">Vitals stay with the patient. Only while the patient is <b>Waiting</b> (not yet seen).${v.from === 'main' ? ' For the doctor’s fee, also change the doctor in HappyHearts Main.' : ''}</div></div>
+      <div class="acts" style="margin-top:12px"><button class="btn pri" id="cdGo" data-act="chdoc-go" data-vid="${v.id}">Move to ${esc(short(ds[0]))}</button><button class="btn" data-act="close">Cancel</button></div>`); break; }
+    case 'chdoc-go': { const v = S.today.find(x => x.id === t.dataset.vid), nd = staffById($('#cdDoc').value); if (!v || !nd) break;
+      if (v.status !== 'waiting') { closeModal(); toast('The doctor already started this consult; it cannot move'); break; }
+      db.set('visits', v.id, { doctorId: nd.id, own: $('#cdOwn').checked, movedFrom: v.doctorId, movedBy: S.me.name, movedAt: stamp() }).catch(fail); closeModal(); toast(v.pname + ' moved to ' + short(nd) + '’s list'); break; }
     case 'save-vitals': { const vitals = {}; VIT.forEach(([k]) => { vitals[k] = $('#vf_' + k).value.trim(); }); db.set('visits', t.dataset.vid, { vitals, vitalsSrc: 'emr' }).catch(fail); closeModal(); toast('Vitals updated'); break; }
     case 'newpt': { const parts = String(S.q || '').split(','), pre = parts.length > 1 ? { last: parts[0].trim(), first: parts.slice(1).join(',').trim() } : { last: String(S.q || '').trim() };
       const cap = x => String(x || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
@@ -1733,6 +1780,7 @@ document.addEventListener('change', e => {
   else if (t.dataset.lab && n) { const s = new Set(n.labs || []); t.checked ? s.add(t.dataset.lab) : s.delete(t.dataset.lab); n.labs = [...s]; touch(); refreshPrev(); }
   else if (t.id === 'ciDoc') { const d = staffById(t.value); S.ci.doc = t.value; S.ci.own = !!(d && d.ownEmr); $('#ciOwn').checked = S.ci.own; const L = $('#addLbl'); if (L && S.sel) L.textContent = 'Add to ' + short(d) + '’s list'; }
   else if (t.id === 'ciOwn') { S.ci.own = t.checked; }
+  else if (t.id === 'cdDoc') { const d = staffById(t.value), o = $('#cdOwn'), g = $('#cdGo'); if (o) o.checked = !!(d && d.ownEmr); if (g) g.textContent = 'Move to ' + short(d); }
   else if (t.id === 'pvsize') { pv.size = t.value; drawPv(); }
   else if (t.id === 'scFile' && t.files.length) { previewScans([...t.files]); t.value = ''; }
   else if (t.id === 'sigfile' && t.files[0]) loadImg(t.files[0]).then(img => saveSig(S.me.id, cleanSig(shrink(img, 1400, 'image/png')))).catch(fail);

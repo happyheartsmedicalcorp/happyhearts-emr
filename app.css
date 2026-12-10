@@ -468,3 +468,5 @@ pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height
 .mpres:empty{display:none}.mpres{background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:4px 12px;margin-bottom:12px}
 .mpdays{padding:4px 16px}.mpday{display:flex;width:100%;align-items:center;gap:14px;background:none;border:0;border-top:1px solid var(--line);padding:13px 2px;font:inherit;cursor:pointer;text-align:left;color:inherit}
 .mpday:first-child{border-top:0}.mpday b{flex:1}.mpday .mpsw{color:#2849a3;font-weight:700;font-size:13px}.mplist{padding:0 0 10px 14px}
+
+.btn.ownon{background:#fff4e5;border-color:#e0a800;color:#8a5a00;font-weight:700}
