@@ -469,7 +469,13 @@ db.onUser(u => {
 });
 function boot() {
   S.booted = true;
-  if (isAdmin() && !DEMO) setTimeout(() => db.find('logins', []).then(have => { const h = new Set(have.map(x => x.id)); S.staff.filter(x => !h.has(x.id)).forEach(x => syncLogin(x).catch(() => {})); }).catch(() => {}), 4000);
+  /* admin: keep the login screen list the same as Staff & clinic (adds missing names; removes old, merged or removed accounts) */
+  if (isAdmin() && !DEMO) setTimeout(() => db.find('logins', []).then(have => {
+    if (!S.staff.length || !S.staff.some(x => x.id === S.me.id)) return;   /* staff list not loaded yet: change nothing */
+    const h = new Set(have.map(x => x.id)), by = {}; S.staff.forEach(x => { by[x.id] = x; });
+    S.staff.filter(x => !h.has(x.id) && x.active && !x.mergedTo).forEach(x => syncLogin(x).catch(() => {}));
+    have.forEach(l => { const st = by[l.id]; if (!st || st.mergedTo || st.noLogin) db.del('logins', l.id).catch(() => {}); else if (!st.active && l.active) db.set('logins', l.id, { active: false }).catch(() => {}); });
+  }).catch(() => {}), 4000);
   sub('staff', db.watch('staff', [], l => { S.staff = l; if (S.booted) { renderTop(); if (['today', 'admin'].includes(S.view)) render(); } }, fail));
   sub('clinics', db.watch('clinics', [], l => { S.clinics = l.sort((a, b) => a.id.localeCompare(b.id)); if (!S.clinicId || !myClinics().some(c => c.id === S.clinicId)) { S.clinicId = (myClinics()[0] || {}).id || ''; watchClinic(); } renderTop(); }, fail));
   sub('links', db.watchDoc('config', 'links', d => { S.links = d || {}; resolvePending(); }, () => {}));
