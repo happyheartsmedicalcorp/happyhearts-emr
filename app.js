@@ -425,7 +425,7 @@ function viewLogin(msg, emailMode) {
       <div class="acts" style="justify-content:center;margin-top:8px"><button class="btn ghost sm" data-act="tologin">↻ Check again</button></div>`;
       return;
     }
-    b.innerHTML = `<form id="fLogin" class="one" data-mode="pin"><label class="f">Your name<select id="lWho">${L.map(x => `<option value="${esc(x.id)}" data-em="${esc(x.email)}"${x.id === last ? ' selected' : ''}>${esc(x.name)} — ${x.role === 'doctor' ? 'Doctor' : 'Secretary'}${x.admin ? ' · Admin' : ''}</option>`).join('')}</select></label>
+    b.innerHTML = `<form id="fLogin" class="one" data-mode="pin"><label class="f">Your name<select id="lWho">${L.map(x => `<option value="${esc(x.id)}" data-em="${esc(x.email)}"${x.id === last ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     <label class="f">6-digit PIN<input id="lPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" style="font-size:22px;letter-spacing:8px;text-align:center"></label>${err}
     <button type="button" class="btn pri" data-act="login" style="justify-content:center">Log in</button></form>
     <p class="mute" style="font-size:13px;text-align:center;margin:12px 0 0">Forgot your PIN? Ask the clinic admin to set a new one.</p>
@@ -574,7 +574,7 @@ function renderTop() {
 function docLoginForm(msg) {
   const docs = S.staff.filter(x => x.role === 'doctor' && x.active && !x.noLogin).sort((a, b) => a.name.localeCompare(b.name));
   return `<h2>Doctor login</h2><p class="mute" style="margin-top:4px">Practice PIN for every doctor: <b>135790</b></p>
-  <form id="fDoc" class="one" style="margin-top:12px"><label class="f">Doctor<select id="dlEmail">${docs.map(d => `<option value="${esc(d.email)}">${esc(dname(d))}${d.admin ? ' (admin)' : ''}</option>`).join('')}</select></label>
+  <form id="fDoc" class="one" style="margin-top:12px"><label class="f">Doctor<select id="dlEmail">${docs.map(d => `<option value="${esc(d.email)}">${esc(dname(d))}</option>`).join('')}</select></label>
   <label class="f">6-digit PIN<input id="dlPw" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>
   <div id="dlErr" class="alert"${msg ? '' : ' hidden'}>${esc(msg || '')}</div>
   <div class="acts"><button type="button" class="btn pri" data-act="doc-login-go">Log in</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`;
