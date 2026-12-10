@@ -641,7 +641,7 @@ V.today = () => {
   ${mainPendHtml()}
   <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'With doctor', 'inc')}${stat(cnt('done'), 'Done', 'done')}${stat(n, 'To print', n ? 'print' : '', 'data-view="queue"')}</div>
   <div class="${ao ? 'grid2 listfirst' : ''}"><div class="card"><div class="head" style="margin:0 0 6px"><h2>Patients today</h2><small class="mute">${L.length} total</small></div>
-  <div class="vt dfil">${pill('', 'All', L.length)}${docs.map(d => pill(d.id, esc(short(d)), L.filter(v => v.doctorId === d.id).length)).join('')}</div>
+  <div class="vt dfil">${pill('', 'All', L.length)}${docs.map(d => [d, L.filter(v => v.doctorId === d.id).length]).filter(([d, k]) => k > 0 || d.id === df).map(([d, k]) => pill(d.id, esc(short(d)), k)).join('')}</div>
   ${list.map(v => pRow(v, acts(v), !df)).join('') || `<div class="empty">${docs.length ? 'No patients yet. Patients encoded at reception (HappyHearts Main) appear here by themselves.' : 'No doctors added yet (Staff &amp; clinic).'}</div>`}
   ${ao ? '' : '<div style="margin-top:12px"><button class="btn ghost sm" data-act="add-open">Not in Main? Add manually</button></div>'}</div>
   ${ao ? `<div class="card sticky addcard" id="addCard"><div class="head" style="margin:0 0 6px"><h2>Add manually</h2><button class="btn ghost sm" data-act="add-close">Close</button></div><p class="mute" style="margin-top:0;font-size:13px">Only when the patient was not encoded at reception, or HappyHearts Main is down.</p>
