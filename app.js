@@ -55,7 +55,8 @@ function autoPlan(x) {
   if (x.fu) L.push('Advised follow-up on ' + fdate(x.fu) + '.');
   return L.join('\n');
 }
-const KIND = { rx: 'Prescription', lab: 'Lab & imaging request', mc: 'Medical certificate', ape: 'APE / medical exam form' };
+const KIND = { rx: 'Prescription', lab: 'Lab & imaging request', mc: 'Medical certificate', ref: 'Referral letter', ape: 'APE / medical exam form' };
+const REF_OPEN = 'Respectfully referring {name}, {age} years old, presently a resident of {address}, for your expert evaluation and management.';
 /* Annual / pre-employment physical exam (HappyHearts Company APE form) */
 const APE_PMH = ['Hypertension', 'Diabetes', 'Heart disease', 'Asthma / lung disease', 'Tuberculosis', 'Kidney disease', 'Seizures', 'Surgery / hospitalization'];
 const APE_SYS = [['gen', 'General appearance'], ['skin', 'Skin and extremities'], ['head', 'Head, scalp'], ['eyes', 'Eyes'], ['ears', 'Ears'], ['nose', 'Nose'], ['mouth', 'Mouth, throat'],
@@ -230,7 +231,7 @@ function matchDoctor(name) {
 }
 let mainBusy = false;
 async function mainSync() {
-  if (mainBusy || !S.me || isDoc() || !S.booted || !navigator.onLine || (!DEMO && !S.links.mainKey)) return;
+  if (mainBusy || !S.me || !S.booted || !navigator.onLine || (!DEMO && !S.links.mainKey)) return;
   mainBusy = true;
   try {
     const list = await main('today', { date: today() }, 1), pend = [];
@@ -240,10 +241,12 @@ async function mainSync() {
       for (const k of Object.keys(docs)) {
         const x = docs[k];
         if (!x.d) { pend.push({ r, doctor: x.doctor, items: x.items }); continue; }
+        if (isDoc() && x.d.id !== S.me.id) continue;   /* a doctor's screen adds only that doctor's own patients */
         await addFromMain(r, x.d, x.items);
       }
     }
     /* already on a doctor's list today (e.g. the consult) → no need to choose a doctor again */
+    if (isDoc()) { S.mainAt = hm(); S.mainErr = ''; mainBusy = false; return; }
     S.mainPend = pend.filter(x => !S.today.some(v => v.mainRef === x.r.ref || (x.r.no && v.pno === x.r.no))); S.mainAt = hm(); S.mainErr = '';
     if (S.view === 'today') { const el = $('#mainPend'); if (el) el.outerHTML = mainPendHtml(); }
   } catch (e) { S.mainErr = errText(e); console.warn('Main sync', e); }
@@ -308,6 +311,13 @@ function sheetHtml(D, size) {
     body = `<div class="lg${meta.length > 10 ? ' two' : ''}">${g || '<div style="color:#999">No tests selected</div>'}${D.labOther ? `<h4>Others</h4><div>${br(D.labOther)}</div>` : ''}</div>${D.a ? `<div class="sx"><b>Clinical impression:</b> ${esc(D.a)}</div>` : ''}${fast ? '<div class="sx"><b>Note:</b> Please fast for 8–10 hours before the blood extraction (water is allowed).</div>' : ''}`;
   } else if (D.kind === 'ape') {
     return apeSheet(D);
+  } else if (D.kind === 'ref') {
+    const r = D.ref || {};
+    title = '<div class="lt">REFERRAL LETTER</div>';
+    body = `<div class="mc ref"><div class="rto"><b>To:</b> ${r.to ? esc(r.to) : '<span class="ul" style="min-width:55mm">&nbsp;</span>'}${r.hosp ? '<br>' + esc(r.hosp) : ''}</div><p>Dear Doctor,</p><p>${br(r.open || '')}</p>
+    <div class="mb"><b>Diagnosis / impression:</b><div class="mdx">${br(r.dx) || '&nbsp;'}</div></div>
+    <div class="mb"><b>Reason for referral:</b><div class="mdx">${br(r.why) || '&nbsp;'}</div></div>
+    ${r.rem ? `<div class="mb"><b>Remarks:</b><div class="mdx">${br(r.rem)}</div></div>` : ''}<p>Thank you very much.</p></div>`;
   } else {
     const m = D.mc || {}, f = m.fit || {};
     const remLines = String(m.rem || '').split('\n').filter(x => x.trim());
@@ -324,7 +334,7 @@ function sheetHtml(D, size) {
   <div class="sp"><div><b>Name:</b> <span>${esc(p.name)}</span></div><div><b>Date:</b> ${esc(fdate(D.date))}</div><div><b>Address:</b> <span>${esc(p.addr || '')}</span></div><div><b>Age/Sex:</b> ${age(p.bday)} / ${esc(p.sex)}</div></div>
   ${title}<div class="sbody">${body}</div>
   <div class="sf2${D.kind === 'mc' ? ' mcf' : ''}">${D.kind === 'mc' ? `<div class="sfl">${left}</div>` : ''}<div class="sgi">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:11mm"></div>'}<div class="sgl"></div></div>
-  ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}${(D.kind === 'rx' || D.kind === 'mc') && d.titles ? ', ' + esc(d.titles) : ''}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
+  ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}${(D.kind === 'rx' || D.kind === 'mc' || D.kind === 'ref') && d.titles ? ', ' + esc(d.titles) : ''}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
   ${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent or printed'}</b></span></div>` : ''}</div>`;
 }
 const mcDx = n => n.mc && n.mc.dx != null ? n.mc.dx : n.a;
@@ -389,7 +399,8 @@ function sheetData(kind, n, v, doctor) {
     clinic: { name: c.name, addr: c.addr, phone: c.phone },
     rx: kind === 'rx' ? clone((n.rx || []).filter(r => String(r.g || '').trim())) : [], rxNote: kind === 'rx' ? n.rxNote || '' : '', fu: kind === 'rx' ? n.fu || '' : '',
     labs: kind === 'lab' ? clone(n.labs || []) : [], labMeta: kind === 'lab' ? (n.labs || []).map(x => { const c = catBy(x); return { n: x, k: labKind(x), id: c ? c.id : '' }; }) : [], labOther: kind === 'lab' ? n.labOther || '' : '', a: kind === 'lab' ? n.a || '' : '',
-    mc: kind === 'mc' ? { ...clone(n.mc || {}), dx: mcDx(n) || '', rem: (n.mc || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '',
+    mc: kind === 'mc' ? { ...clone(n.mc || {}), dx: mcDx(n) || '', rem: (n.mc || {}).rem || '' } : null,
+    ref: kind === 'ref' ? { to: (n.ref || {}).to || '', hosp: (n.ref || {}).hosp || '', open: refOpen(n, v), dx: refDx(n) || '', why: (n.ref || {}).why || '', rem: (n.ref || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '',
     ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null };
 }
 function fit(box) { const s = box.querySelector('.sheet'); if (!s) return; s.style.transform = ''; const w = s.offsetWidth, h = s.offsetHeight, k = Math.min(1, box.clientWidth / w); s.style.transform = `scale(${k})`; s.style.marginLeft = k < 1 ? '0' : ''; box.style.height = Math.ceil(h * k) + 'px'; }
@@ -461,7 +472,7 @@ db.onUser(u => {
   if (!u) { if (DEMO) { app.innerHTML = '<div class="boot">Loading demo…</div>'; return; } return viewLogin(); }
   app.innerHTML = '<div class="boot">Loading…</div>';
   sub('me', db.watchDoc('staff', u.uid, me => {
-    S.me = me;
+    S.me = me; if (me) drugsDl();
     if (!me) { showShell(false); app.innerHTML = `<div class="card login"><h2>No staff profile</h2><p class="mute">This login (${esc(u.email)}) is not set up as clinic staff yet. Ask the admin to add you in <b>Staff &amp; settings</b>.</p><button class="btn" data-act="logout">Log out</button></div>`; return; }
     if (!me.active) { showShell(false); app.innerHTML = `<div class="card login"><h2>Account turned off</h2><p class="mute">Ask the admin to turn your account back on.</p><button class="btn" data-act="logout">Log out</button></div>`; return; }
     if (!S.booted) boot(); else renderTop();
@@ -476,6 +487,7 @@ function boot() {
     S.staff.filter(x => !h.has(x.id) && x.active && !x.mergedTo).forEach(x => syncLogin(x).catch(() => {}));
     have.forEach(l => { const st = by[l.id]; if (!st || st.mergedTo || st.noLogin) db.del('logins', l.id).catch(() => {}); else if (!st.active && l.active) db.set('logins', l.id, { active: false }).catch(() => {}); });
   }).catch(() => {}), 4000);
+  setTimeout(fixDupPatients, 6000);
   sub('staff', db.watch('staff', [], l => { S.staff = l; if (S.booted) { renderTop(); if (['today', 'admin'].includes(S.view)) render(); } }, fail));
   sub('clinics', db.watch('clinics', [], l => { S.clinics = l.sort((a, b) => a.id.localeCompare(b.id)); if (!S.clinicId || !myClinics().some(c => c.id === S.clinicId)) { S.clinicId = (myClinics()[0] || {}).id || ''; watchClinic(); } renderTop(); }, fail));
   sub('links', db.watchDoc('config', 'links', d => { S.links = d || {}; resolvePending(); }, () => {}));
@@ -488,12 +500,44 @@ function watchClinic() {
   const f = [['clinicId', '==', c], ['date', '==', today()]];
   if (isDoc()) f.push(['doctorId', '==', S.me.id]);
   let first = true;
-  sub('today', db.watch('visits', f, l => { S.today = l.filter(v => v.status !== 'removed').sort((a, b) => (a.time || '').localeCompare(b.time || '')); if (['today'].includes(S.view)) render(); if (first && !isDoc()) { first = false; setTimeout(mainSync, 800); } }, fail));
+  sub('today', db.watch('visits', f, l => { S.today = l.filter(v => v.status !== 'removed').sort((a, b) => (a.time || '').localeCompare(b.time || '')); if (['today'].includes(S.view)) render(); if (first) { first = false; setTimeout(mainSync, 800); } }, fail));
   if (!isDoc()) {
     sub('qnew', db.watch('queue', [['clinicId', '==', c], ['status', '==', 'new']], l => { S.qNew = l; renderTop(); if (S.view === 'queue' || S.view === 'today') render(); }, fail));
     sub('qday', db.watch('queue', [['clinicId', '==', c], ['day', '==', today()]], l => { S.qDay = l; if (S.view === 'queue') render(); }, fail));
   } else { sub('qnew', null); sub('qday', null); S.qNew = []; S.qDay = []; }
   fuWatch();
+}
+
+/* one record per H number: the admin joins duplicates (visits, follow-ups, print queue move to the oldest record; the copy is marked merged).
+   Notes, results and certificates can be moved only by their doctor (or the admin doctor), so each doctor's screen moves its own. */
+async function fixDupPatients() {
+  if (!S.me) return;
+  try {
+    if (isAdmin()) {
+      const all = await db.find('patients', []), by = {}; let n = 0;
+      all.filter(p => p.no && !p.mergedTo).forEach(p => { (by[p.no] = by[p.no] || []).push(p); });
+      for (const no of Object.keys(by)) {
+        const g = by[no]; if (g.length < 2) continue;
+        g.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || a.id.localeCompare(b.id));
+        const keep = g[0];
+        for (const d of g.slice(1)) {
+          for (const col of isDoc() ? ['visits', 'followups', 'queue', 'notes', 'scans', 'certs'] : ['visits', 'followups', 'queue']) {   /* the admin doctor may move notes too */ const l = await db.find(col, [['pid', '==', d.id]]).catch(() => []); for (const x of l) await db.set(col, x.id, { pid: keep.id }).catch(() => {}); }
+          const fill = {}; ['contact', 'addr', 'allergies', 'mid', 'bday', 'sex'].forEach(k => { if (!keep[k] && d[k]) fill[k] = d[k]; });
+          if (Object.keys(fill).length) { await db.set('patients', keep.id, fill).catch(() => {}); Object.assign(keep, fill); }
+          await db.set('patients', d.id, { mergedTo: keep.id, mergedNo: no, no: '', key: '', mergedAt: stamp() });
+          n++;
+        }
+      }
+      if (n) toast('Joined ' + n + ' duplicate patient record' + (n > 1 ? 's' : '') + ' (same H number)', 6000);
+    }
+    if (isDoc()) {
+      const gone = await db.find('patients', [['mergedTo', '>=', '']]).catch(() => []);
+      for (const d of gone) for (const col of ['notes', 'scans', 'certs']) {
+        const l = await db.find(col, [['doctorId', '==', S.me.id], ['pid', '==', d.id]]).catch(() => []);
+        for (const x of l) await db.set(col, x.id, { pid: d.mergedTo }).catch(() => {});
+      }
+    }
+  } catch (e) { console.warn('duplicate patients', e); }
 }
 
 /* ---------------- top + nav ---------------- */
@@ -518,7 +562,7 @@ function renderTop() {
     $('#who').innerHTML = isDoc() ? `<span class="whoname">${nm}</span>` : `<span class="whoname">Secretary</span><button class="btn sm pri" data-act="doc-login">Doctor login</button>`;
   } else { $('#who').innerHTML = `<span class="whoname">${nm}${isAdmin() ? ' · admin' : ''}</span>`; $('#bOut').style.display = ''; }
   const n = S.qNew.length;
-  const tabs = isDoc() ? [['today', 'Today'], ['patients', 'Patients'], ['rxset', 'My Rx & e-signature']] : [['today', 'Today'], ['queue', 'Print queue', n], ['fu', 'Follow-ups', fuCount()], ['patients', 'Patients']];
+  const tabs = isDoc() ? [['today', 'Today'], ['patients', 'My patients'], ['rxset', 'My Rx & e-signature']] : [['today', 'Today'], ['queue', 'Print queue', n], ['fu', 'Follow-ups', fuCount()], ['patients', 'Patients']];
   if (isAdmin()) tabs.push(['admin', 'Staff & clinic']);
   tabs.push(['settings', 'Settings']);
   const cur = S.view === 'consult' ? 'today' : S.view === 'patient' ? 'patients' : S.view;
@@ -553,7 +597,7 @@ V.today = () => {
   if (isDoc()) {
     const acts = v => v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button><button class="btn sm" data-act="open" data-vid="${v.id}">Use this EMR</button>` : `<button class="btn sm${v.status === 'done' ? '' : ' pri'}" data-act="open" data-vid="${v.id}">${v.status === 'done' ? 'View' : v.status === 'in' ? 'Continue' : 'Start consult'}</button>`;
     const order = L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
-    return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div></div>
+    return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div><div class="acts">${S.mainAt ? `<small class="mute">Updated ${esc(S.mainAt)}</small>` : ''}<button class="btn icon" data-act="main-now" title="Check HappyHearts Main for new patients now" aria-label="Refresh">↻</button></div></div>
     <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'In consult', 'inc')}${stat(cnt('done'), 'Done', 'done')}</div>
     <div class="card"><h2>Your patients today</h2>${order.map(v => pRow(v, acts(v))).join('') || '<div class="empty">No patients yet. They appear here as soon as reception encodes them in HappyHearts Main.</div>'}
     ${S.earlier.length ? '<div class="sec">UNFINISHED FROM EARLIER DAYS</div>' + S.earlier.map(v => pRow(v, acts(v))).join('') : ''}</div>`;
@@ -594,6 +638,7 @@ function searchPatients(q, el, mode) {
     try { local = /^H\d{2}-\d+$/.test(raw) ? await db.find('patients', [['no', '==', raw]], 10) : await db.find('patients', [['key', '>=', k], ['key', '<=', k + '']], 10); } catch (e) { console.warn(e); }
     try { mainList = await main('find', /^H\d{2}-\d+$/.test(raw) ? { no: raw } : { q }, 1); } catch (e) { mainErr = errText(e); }
     if (n !== sqN) return;
+    { const seenNo = new Set(); local = local.filter(p => !p.mergedTo && (!p.no || (!seenNo.has(p.no) && seenNo.add(p.no)))); }
     const have = new Set(local.map(p => p.no).filter(Boolean));
     const extra = (mainList || []).filter(r => !have.has(r.no));
     const btn = (id, label) => `<button class="btn sm${mode === 'open' ? '' : ' pri'}" data-act="${mode === 'open' ? 'open-pt' : 'sel'}" data-pid="${id}">${label}</button>`;
@@ -608,9 +653,12 @@ async function fromMain(r) {
   const [last, ...rest] = String(r.name || '').split(','), first = rest.join(',').trim();
   const ex = r.no ? (await db.find('patients', [['no', '==', r.no]], 1))[0] : null;
   if (ex) return ex;
-  const id = db.newId('patients'), toTitle = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  /* one record per H number: the record's id comes from the number, so two syncs at the same time write the same record */
+  const hid = r.no ? 'h_' + String(r.no).replace(/[^A-Za-z0-9-]/g, '') : '';
+  if (hid) { const ex2 = await db.get('patients', hid).catch(() => null); if (ex2) return ex2; }
+  const id = hid || db.newId('patients'), toTitle = s => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   const p = { no: r.no || '', last: toTitle(last.trim()), first: toTitle(first), mid: '', sex: r.sex || '', bday: r.birthday || '', contact: r.contact || '', addr: r.address || '', allergies: '', key: nkey(last + first), pending: !r.no, created: stamp() };
-  db.set('patients', id, p).catch(fail);
+  await db.set('patients', id, p).catch(fail);
   return { id, ...p };
 }
 
@@ -699,13 +747,51 @@ V.queue = () => {
   const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
   const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
-  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small>${q.kind === 'lab' ? qTests(q) : ''}</td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
+  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : q.kind === 'ref' ? ' purple' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small>${q.kind === 'lab' ? qTests(q) : ''}${q.kind === 'ref' && q.sheet.ref && q.sheet.ref.to ? `<small class="qtests">to ${esc(q.sheet.ref.to)}</small>` : ''}</td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
     <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}${q.kind === 'lab' ? '' : `<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button>`}<button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
-  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> once the patient confirms it will be done at HappyHearts (it can be withdrawn while it waits); reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
+  return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests, medical certificates and referral letters sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> once the patient confirms it will be done at HappyHearts (it can be withdrawn while it waits); reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
   <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
 
-V.patients = () => `<div class="head"><div><h1>Patients</h1><div class="mute">Search by surname or H26 number</div></div><button class="btn pri" data-act="newpt" data-then="open">+ New patient</button></div>
+/* doctor: My patients, one month at a time (nothing is listed until a month is chosen); one line per day, opened when tapped */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+async function mpLoad() {
+  const M = S.mp; if (!M.m) { M.list = null; render(); return; }
+  const a = M.y + '-' + M.m + '-01', b = M.y + '-' + M.m + '-31', key = a; M.loading = true; M.list = null; render();
+  try {
+    const l = await db.find('visits', [['date', '>=', a], ['date', '<=', b]]);
+    if (S.mp.y + '-' + S.mp.m + '-01' !== key) return;
+    M.list = l.filter(v => v.doctorId === S.me.id && v.status !== 'removed').sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')));
+  } catch (e) { M.list = []; fail(e); }
+  M.loading = false; if (S.view === 'patients') render();
+}
+async function mpNotes(day) {
+  const M = S.mp, need = (M.list || []).filter(v => v.date === day && !(v.id in M.notes));
+  for (const v of need) { M.notes[v.id] = null; try { M.notes[v.id] = await db.get('notes', v.id); } catch (e) { M.notes[v.id] = null; } }
+  if (need.length && S.view === 'patients') render();
+}
+const myPts = () => {
+  const M = S.mp || (S.mp = { m: '', y: today().slice(0, 4), list: null, open: {}, notes: {} }), y0 = +today().slice(0, 4);
+  const yrs = []; for (let y = y0; y >= 2026; y--) yrs.push(String(y));
+  let body;
+  if (!M.m) body = '<div class="card"><div class="empty">Choose a month and year.</div></div>';
+  else if (M.loading || !M.list) body = '<div class="card"><div class="empty">Loading…</div></div>';
+  else if (!M.list.length) body = `<div class="card"><div class="empty">No patients in ${MONTHS[+M.m - 1]} ${esc(M.y)}.</div></div>`;
+  else {
+    const days = []; M.list.forEach(v => { let d = days.find(x => x.date === v.date); if (!d) days.push(d = { date: v.date, l: [] }); d.l.push(v); });
+    body = `<div class="card mpdays">${days.map(d => { const op = !!M.open[d.date], wd = new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      const np = new Set(d.l.map(v => v.pid)).size;
+      return `<button class="mpday${op ? ' on' : ''}" data-act="mp-day" data-d="${d.date}"><b>${esc(wd)}</b><span class="mute">${np} patient${np === 1 ? '' : 's'}</span><span class="mpsw">${op ? 'Hide ▴' : 'Show ▾'}</span></button>` +
+        (op ? `<div class="mplist"><table class="tbl stack"><thead><tr><th>Time</th><th>Patient</th><th>Diagnosis</th><th>Follow-up</th><th></th></tr></thead><tbody>${d.l.map(v => { const no = M.notes[v.id];
+          return `<tr><td data-l="Time">${esc(v.time || '')}</td><td data-l="Patient"><b>${esc(v.pname)}</b><br><small class="mute">${esc(v.pno || '')} · ${age(v.pbday)} / ${esc(v.psex || '')}</small></td><td data-l="Diagnosis">${no === undefined ? '…' : esc((no && no.a) || '–')}</td><td data-l="Follow-up">${no && no.fu ? esc(fdate(no.fu)) : '–'}</td><td><button class="btn sm" data-act="open" data-vid="${v.id}">Open</button></td></tr>`; }).join('')}</tbody></table></div>` : '');
+    }).join('')}</div>`;
+  }
+  const nPt = M.list ? new Set(M.list.map(v => v.pid)).size : 0;
+  return `<div class="head"><div><h1>My patients</h1><div class="mute">${M.m && M.list ? `${MONTHS[+M.m - 1]} ${esc(M.y)} · ${nPt} patient${nPt === 1 ? '' : 's'} · ${M.list.length} consult${M.list.length === 1 ? '' : 's'}` : 'Choose a month to see the patients you saw'}</div></div></div>
+  <div class="mpbar"><select id="mpM" aria-label="Month"><option value="">Month</option>${MONTHS.map((x, i) => `<option value="${String(i + 1).padStart(2, '0')}"${M.m === String(i + 1).padStart(2, '0') ? ' selected' : ''}>${x}</option>`).join('')}</select><select id="mpY" aria-label="Year">${yrs.map(y => `<option${M.y === y ? ' selected' : ''}>${y}</option>`).join('')}</select><div style="flex:1"></div><input id="pq" placeholder="Or search one patient (surname or H26 number)" value="${esc(S.q)}" autocomplete="off" style="max-width:380px"></div>
+  <div id="pres" class="mpres"></div>${body}`;
+};
+V.patients = () => isDoc() ? myPts() : `<div class="head"><div><h1>Patients</h1><div class="mute">Search by surname or H26 number</div></div><button class="btn pri" data-act="newpt" data-then="open">+ New patient</button></div>
 <div class="card"><input id="pq" placeholder="Search SURNAME, first name, or H26 number" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px"><div id="pres"><div class="empty">Type at least 2 letters of the surname.</div></div></div>
 <div class="card"><h2>Verify a medical certificate</h2><p class="mute" style="margin-top:0">When an employer or school calls, type the certificate number printed on the top right.</p><div class="acts"><input id="vcNo" placeholder="MC-26-XXXXXX" style="max-width:240px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
 V.patient = () => {
@@ -726,13 +812,13 @@ V.consult = () => {
   const vt = `<div class="vt">${h.slice(0, 3).map(tabBtn).join('')}${more.length ? `<select data-act-sel="hv" class="${more.includes(cur) ? 'on' : ''}" aria-label="Visit 4 and later"><option value="">Visit 4+ (${more.length})</option>${more.map(x => `<option value="${x.id}"${x.id === cur.id ? ' selected' : ''}>Visit ${h.indexOf(x) + 1} · ${esc(fdate(x.date))}</option>`).join('')}</select>` : ''}${ti >= 3 ? tabBtn(n, ti) : ''}</div>`;
   const head = `<div class="head"><div><h1>${esc(v.pname)}</h1><div class="mute">${v.pno ? esc(v.pno) : 'number pending'} · ${age(v.pbday)} yrs / ${v.psex === 'M' ? 'Male' : 'Female'} · ${esc(cl(v.clinicId).name)}</div></div><div class="acts"><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a><button class="btn" data-act="close-consult">Save &amp; back</button></div></div>${v.pallergies ? `<div class="alert">Allergy: ${esc(v.pallergies)}</div>` : ''}`;
   if (cur.id !== n.id) return head + vt + pastVisit(cur, ci);
-  const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab & imaging', (n.labs || []).length || n.labOther], ['scan', 'Results', S.scans.length], ['mc', 'Medical certificate', (n.mc || {}).rem || (n.sent || {}).mc], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
+  const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab & imaging', (n.labs || []).length || n.labOther], ['scan', 'Results', S.scans.length], ['mc', 'Med cert / Referral', (n.mc || {}).rem || (n.sent || {}).mc || (n.ref || {}).why || (n.sent || {}).ref], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
   return head + vt + `<div class="st">${T.map(([k, l, dot]) => `<button data-act="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}${dot ? '<span class="dot"></span>' : ''}</button>`).join('')}</div>` + (P[S.tab] || P.soap)(n, v);
 };
 const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts reception on ${esc(fdate(q.labSentAt) + ' ' + String(q.labSentAt || '').slice(11))}. Lab results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts yet. The secretary does this when the patient confirms it will be done here.</small>'; };
 const qChip = x => !x ? '' : x === 'new' ? '<span class="chip warn">In print queue</span>' : '<span class="chip ok">Printed</span>';
 const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to print queue</span>' : '';
-const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>${sentState(n, k)}</div><small class="mute">${label}</small>`;
+const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button>${isDoc() ? '' : `<button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>`}${sentState(n, k)}</div><small class="mute">${label}</small>`;
 const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
 const autoPlanBox = n => { const t = autoPlan(n); return `<div class="autoplan">${t ? `<pre>${esc(t)}</pre>` : '<span class="mute">Labs, medicines and the follow-up date appear here by themselves once you fill in the Lab &amp; imaging and Prescription tabs.</span>'}</div>`; };
 const gb = b => (b / 1073741824).toFixed(b < 1073741824 ? 2 : 1) + ' GB';
@@ -748,15 +834,40 @@ P.soap = n => {
   <div class="soap"><b>P</b><div><h3>Plan</h3>${autoPlanBox(n)}${fld('p', 'Advice, diet, other plans (the labs, meds and follow-up above fill in by themselves)')}<div class="acts" style="margin-top:8px"><button class="btn sm" data-act="tab" data-t="lab">Request lab / imaging →</button><button class="btn sm" data-act="tab" data-t="rx">Prescribe →</button><button class="btn sm" data-act="tab" data-t="mc">Medical certificate →</button><button class="btn sm" data-act="tab" data-t="ape">APE form →</button><button class="btn sm" data-act="tab" data-t="pf">Finish →</button></div></div></div></div>
   <div class="sticky">${last ? `<div class="card"><h2>Last visit · ${fdate(last.date)}</h2><div class="hist"><small class="mute">Assessment</small><div><b>${esc(last.a || '–')}</b></div></div><div class="hist"><small class="mute">Vitals</small><div>${vmini(last.vitals)}</div></div><div class="hist"><small class="mute">Meds</small><div>${(last.rx || []).filter(r => r.g).map(r => esc(r.g + ' ' + r.f + ' — ' + r.s)).join('<br>') || '–'}</div></div>${(last.labs || []).length || last.labOther ? `<div class="hist"><small class="mute">Labs requested</small><div>${esc((last.labs || []).concat(last.labOther ? [last.labOther] : []).join(', '))}</div></div>` : ''}</div>` : '<div class="card"><h2>First visit</h2><p class="mute" style="margin:0">No earlier visits with you yet.</p></div>'}</div></div>`;
 };
+/* last visit's medicines: tick the ones to repeat (maintenance meds), untick the rest, then copy */
+const medKey = r => (String(r.g || '').trim() + '|' + String(r.f || '').trim()).toLowerCase();
+const rxLast = n => S.hist.filter(x => x.id !== n.id && x.date <= (n.date || today()) && (x.rx || []).some(r => r.g)).slice(-1)[0];
+const rxCopyCard = n => {
+  const last = rxLast(n); if (!last || S.rxCopyHide === n.id) return '';
+  const have = new Set((n.rx || []).filter(r => r.g).map(medKey)), L = last.rx.filter(r => String(r.g || '').trim());
+  if (L.every(r => have.has(medKey(r)))) return '';   /* all already in this Rx */
+  const off = S.rxOff || (S.rxOff = {}), on = L.filter((r, i) => !have.has(medKey(r)) && !off[i]).length;
+  return `<div class="card rxcopy"><div class="head" style="margin:0 0 6px"><h2 style="margin:0">Last visit's medicines · ${esc(fdate(last.date))}</h2><div class="acts"><button class="btn sm pri" data-act="rx-copy"${on ? '' : ' disabled'}>Copy checked (${on})</button><button class="btn sm ghost" data-act="rx-copy-hide" title="Hide">✕</button></div></div>
+  ${L.map((r, i) => { const inRx = have.has(medKey(r)); return `<label class="rxc${inRx ? ' in' : ''}"><input type="checkbox" data-rxoff="${i}"${inRx ? ' disabled checked' : off[i] ? '' : ' checked'}><span><b>${esc(r.g)}</b>${r.b ? ' (' + esc(r.b) + ')' : ''} ${esc(r.f)}</span><span class="mute">${r.q ? '#' + esc(r.q) : ''}</span><span class="mute">${esc(r.s)}</span>${inRx ? '<span class="chip ok">in this Rx</span>' : ''}</label>`; }).join('')}
+  <small class="mute">Untick what you do not want to repeat, then Copy. You can still remove any line below.</small></div>`;
+};
+/* My medicines: medicines a doctor typed that are not in the built-in list are kept on the doctor's profile, ready to pick next time */
+const myMeds = () => (S.me && S.me.meds) || [];
+const drugList = () => { const own = myMeds().map(m => [m.g, m.f]); const seen = new Set(); return own.concat(DRUGS.map(d => [d[0], d[1]])).filter(x => { const k = String(x[0]).toLowerCase(); return x[0] && !seen.has(k) && seen.add(k); }); };
+function drugsDl() { let dl = $('#drugs'); if (!dl) { dl = document.createElement('datalist'); dl.id = 'drugs'; document.body.appendChild(dl); } dl.innerHTML = drugList().map(d => `<option value="${esc(d[0])}">${esc(d[1] || '')}</option>`).join(''); }
+function keepMed(r) {
+  if (!isDoc() || !r || !String(r.g || '').trim() || !String(r.f || '').trim()) return;
+  const k = medKey(r), L = myMeds().slice();
+  if (L.some(m => medKey(m) === k)) return;
+  if (DRUGS.some(d => (d[0] + '|' + d[1]).toLowerCase() === k)) return;   /* already in the built-in list */
+  L.unshift({ g: String(r.g).trim(), b: String(r.b || '').trim(), f: String(r.f).trim(), q: String(r.q || '').trim(), s: String(r.s || '').trim(), n: 0, added: today() });
+  S.me.meds = L.slice(0, 400); (S.newMeds = S.newMeds || new Set()).add(k);
+  db.set('staff', S.me.id, { meds: S.me.meds }).catch(fail); drugsDl();
+}
+function useMeds(rx) { if (!isDoc()) return; const L = myMeds().slice(); let ch = 0; (rx || []).forEach(r => { const m = L.find(x => medKey(x) === medKey(r)); if (m) { m.n = (m.n || 0) + 1; ch++; } }); if (ch) { S.me.meds = L; db.set('staff', S.me.id, { meds: L }).catch(() => {}); } }
 P.rx = n => {
-  const last = S.hist.filter(x => x.id !== n.id && (x.rx || []).some(r => r.g)).slice(-1)[0];
-  return `<div class="split"><div class="card"><div class="head" style="margin:0 0 10px"><h2>Medicines</h2><div class="acts">${last ? '<button class="btn sm" data-act="copy-last">Copy last meds</button>' : ''}<button class="btn sm pri" data-act="rx-add">+ Add medicine</button></div></div>
-  <div id="rxlist">${rxRows(n)}</div><small class="mute">Type a generic name; common ones fill in a starting dose you can edit.</small>
+  return `<div class="split"><div>${rxCopyCard(n)}<div class="card"><div class="head" style="margin:0 0 10px"><h2>Medicines</h2><div class="acts">${rxLast(n) && S.rxCopyHide === n.id ? '<button class="btn sm" data-act="rx-copy-show">Last visit\'s medicines</button>' : ''}<button class="btn sm pri" data-act="rx-add">+ Add medicine</button></div></div>
+  <div id="rxlist">${rxRows(n)}</div><small class="mute">Type a generic name; common ones and your saved medicines fill in the dose you can edit. A new medicine is saved to <b>My medicines</b> (My Rx &amp; e-signature) once its strength is typed.</small>
   <label class="f" style="margin-top:12px">Note on Rx (optional)<textarea data-f="rxNote" placeholder="e.g. Low-salt diet. Bring this Rx on follow-up.">${esc(n.rxNote)}</textarea></label>
   <label class="f" style="margin-top:10px;max-width:220px">Follow-up date<input type="date" data-f="fu" value="${esc(n.fu)}"></label>
-  ${sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div>${prevCard('rx', n, 'Rx preview')}</div>`;
+  ${sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div></div>${prevCard('rx', n, 'Rx preview')}</div>`;
 };
-function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
+function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${S.newMeds && S.newMeds.has(medKey(r)) ? '<div class="rxnew">＋ saved to My medicines</div>' : ''}${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
 P.lab = n => {
   loadCat();
   const sel = n.labs || [], ck = it => `<label class="ck"><input type="checkbox" data-lab="${esc(it.name)}"${sel.includes(it.name) ? ' checked' : ''}> ${esc(it.name)}</label>`;   /* test names only: doctors see this */
@@ -843,8 +954,23 @@ async function stampFoot(b64, text) {
     const out = await doc.save(); let s = ''; for (let i = 0; i < out.length; i += 0x8000) s += String.fromCharCode.apply(null, out.subarray(i, i + 0x8000)); return btoa(s);
   } catch (e) { return b64; }
 }
-P.mc = n => { const m = n.mc || {}, f = m.fit || {}, ckb = (k, l) => `<label class="ck"><input type="checkbox" data-mcck="${k}"${f[k] ? ' checked' : ''}> ${l}</label>`;
-  return `<div class="split"><div class="card"><div class="head" style="margin:0 0 10px"><h2>Medical certificate</h2>${n.mcNo ? `<span class="chip ok">No. ${esc(n.mcNo)}</span>` : '<span class="chip">Number given when sent or printed</span>'}</div>
+const mcSeg = n => { const md = S.mcMode || ((n.ref || {}).why && !(n.mc || {}).rem ? 'ref' : 'mc'); return `<div class="seg mcseg"><button data-act="mcmode" data-m="mc" class="${md === 'mc' ? 'on' : ''}">Medical certificate</button><button data-act="mcmode" data-m="ref" class="${md === 'ref' ? 'on' : ''}">Referral letter</button></div>`; };
+/* referral letter: same paper as the Rx and the medical certificate. The opening sentence fills in the patient's name, age and address and can be edited. */
+const refFill = (tpl, v) => String(tpl || REF_OPEN).replace(/\{name\}/g, (v.pfull || v.pname || '')).replace(/\{age\}/g, String(age(v.pbday))).replace(/\{address\}/g, v.paddr || (S.pat && S.pat.addr) || '________');
+const refOpen = (n, v) => (n.ref && n.ref.open != null) ? n.ref.open : refFill(S.me && S.me.refOpen, v);
+const refDx = n => n.ref && n.ref.dx != null ? n.ref.dx : n.a;
+P.ref = n => { const r = n.ref || {}, v = S.visit;
+  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Referral letter</h2></div>
+  <label class="f">Refer to<input data-rf="to" value="${esc(r.to)}" placeholder="e.g. Dr. Jose Ramos · ENT – Head and Neck Surgery"></label>
+  <label class="f" style="margin-top:10px">Hospital / clinic (optional)<input data-rf="hosp" value="${esc(r.hosp)}" placeholder="e.g. Batangas Medical Center"></label>
+  <label class="f" style="margin-top:10px">Opening text (you can edit this)<textarea data-rf="open" style="min-height:70px">${esc(refOpen(n, v))}</textarea></label>
+  <div class="acts" style="margin-top:4px"><small class="mute">Name, age and address are filled in for you.</small>${r.open != null ? '<button class="btn sm ghost" data-act="ref-reset">↺ Use default</button>' : ''}<button class="btn sm ghost" data-act="ref-savedef">Save as my default wording</button></div>
+  <label class="f" style="margin-top:10px">Diagnosis / impression ${r.dx == null ? '<span class="chip ok" style="align-self:start">Linked to SOAP assessment</span>' : '<span class="acts"><span class="chip warn">Edited for this letter</span><button class="btn sm ghost" data-act="ref-relink">Use SOAP diagnosis again</button></span>'}<textarea data-rf="dx">${esc(refDx(n))}</textarea></label>
+  <label class="f" style="margin-top:10px">Reason for referral<textarea data-rf="why" placeholder="e.g. For further evaluation and management">${esc(r.why)}</textarea></label>
+  <label class="f" style="margin-top:10px">Remarks (optional)<textarea data-rf="rem" placeholder="e.g. medicines given, results attached">${esc(r.rem)}</textarea></label>
+  ${sendBar('ref', n, 'Same design as the Rx and the medical certificate. The patient number is not printed.')}</div>${prevCard('ref', n, 'Letter preview')}</div>`; };
+P.mc = n => { if ((S.mcMode || ((n.ref || {}).why && !(n.mc || {}).rem ? 'ref' : 'mc')) === 'ref') return P.ref(n); const m = n.mc || {}, f = m.fit || {}, ckb = (k, l) => `<label class="ck"><input type="checkbox" data-mcck="${k}"${f[k] ? ' checked' : ''}> ${l}</label>`;
+  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Medical certificate</h2>${n.mcNo ? `<span class="chip ok">No. ${esc(n.mcNo)}</span>` : '<span class="chip">Number given when sent or printed</span>'}</div>
   <label class="f">Seen due to<input data-mc="due" value="${esc(m.due)}" placeholder="e.g. fever and cough for 2 days / annual check-up"></label>
   <label class="f" style="margin-top:10px">Diagnosis ${m.dx == null ? '<span class="chip ok" style="align-self:start">Linked to SOAP assessment</span>' : '<span class="acts"><span class="chip warn">Edited for this certificate</span><button class="btn sm ghost" data-act="mc-relink">Use SOAP diagnosis again</button></span>'}<textarea data-mc="dx">${esc(mcDx(n))}</textarea></label>
   <label class="f" style="margin-top:10px">Remarks / recommendations<textarea data-mc="rem" placeholder="Optional. Each line prints on its own ruled line; blank lines stay for handwriting.">${esc(m.rem)}</textarea></label>
@@ -887,7 +1013,7 @@ P.ape = n => {
     <label class="f" style="margin-top:10px">Recommendations / treatment / referral<textarea data-ape="recom">${esc(A.recom)}</textarea></label>
     <div style="margin-top:8px">${box('release', 'Employee authorized release of the fitness assessment to the company')}</div>
     ${sendBar('ape', n, 'Prints on one A4 page. The employee signs the printed form.')}
-    <div style="margin-top:8px"><button class="btn sm ghost" data-act="ape-blank">Print a blank APE form (to fill by hand)</button></div></div>
+    ${isDoc() ? '' : '<div style="margin-top:8px"><button class="btn sm ghost" data-act="ape-blank">Print a blank APE form (to fill by hand)</button></div>'}</div>
   </div>${prevCard('ape', n, 'APE form preview')}</div>`;
 };
 P.pf = (n, v) => `<div class="split"><div class="card"><h2>Finish consult</h2><p class="mute" style="margin-top:0">Fees are recorded by the secretary in HappyHearts Main.</p>
@@ -919,7 +1045,8 @@ V.rxset = () => {
   <div class="sigbox">${d.sig ? `<img src="${d.sig}" alt="Your signature">` : '<span class="mute">No signature yet. Papers print with a blank line for signing by hand.</span>'}</div>
   <div class="acts" style="margin-top:10px"><label class="btn pri">Upload photo of signature<input type="file" id="sigfile" accept="image/*" hidden></label><button class="btn" data-act="sig-draw">Sign on screen</button>${d.sig ? '<button class="btn ghost" data-act="sig-clear">Remove</button>' : ''}</div>
   <small class="mute">Photo: sign with a black or blue pen on plain white paper. The white background is removed automatically. On a tablet or phone, <b>Sign on screen</b> with your finger or stylus.</small></div>
-  <div class="card"><h2>My PIN</h2><p class="mute" style="margin-top:0">You log in with your name and a 6-digit PIN.</p><button class="btn sm" data-act="mypin">Change my PIN</button></div></div>
+  <div class="card"><h2>My PIN</h2><p class="mute" style="margin-top:0">You log in with your name and a 6-digit PIN.</p><button class="btn sm" data-act="mypin">Change my PIN</button></div>
+  ${isDoc() ? `<div class="card"><h2>My medicines</h2><p class="mute" style="margin-top:0">Medicines you typed that are not in the built-in list. They show first when you type a generic name. Change a box and click outside it to save.</p>${myMeds().length ? `<table class="tbl mmtbl"><thead><tr><th>Generic name</th><th>Brand</th><th>Strength / form</th><th>Qty</th><th>Sig</th><th>Used</th><th></th></tr></thead><tbody>${myMeds().map((m, i) => `<tr>${['g', 'b', 'f', 'q', 's'].map(k => `<td><input data-mm="${i}" data-k="${k}" value="${esc(m[k] || '')}" aria-label="${k}"></td>`).join('')}<td>${m.n || 0}</td><td><button class="btn sm ghost" data-act="mm-del" data-i="${i}" style="color:var(--red)">✕</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">None yet. When you type a medicine that is not in the list, it is saved here.</div>'}</div>` : ''}</div>
   <div class="sticky"><div class="card"><h2>Live preview</h2><div class="prev" id="livePrev" data-demo="1">${sheetHtml(sheetData('rx', demo, dv), 'A5')}</div><small class="mute">Sample patient shown.</small></div></div></div>`;
 };
 /* signature image: make the paper transparent, keep the ink, trim the empty edges */
@@ -1170,7 +1297,7 @@ function addToday() {
   S.sel = null; S.q = ''; S.ci = {}; render(); toast('Added to ' + short(staffById(did)) + '’s list');
 }
 async function openVisit(vid) {
-  S.vid = vid; S.hv = null; S.tab = 'soap'; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
+  S.vid = vid; S.hv = null; S.tab = 'soap'; S.rxOff = {}; S.rxCopyHide = null; S.newMeds = new Set(); S.mcMode = ''; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
   try {
     const v = await db.get('visits', vid); if (!v) throw new Error('Visit not found');
     S.visit = v;
@@ -1194,7 +1321,9 @@ function sendQ(k) {
   const n = S.note, v = S.visit;
   if (k === 'rx' && !(n.rx || []).some(r => String(r.g || '').trim() && !isS2(r.g))) return toast('Add at least one medicine first');
   if (k === 'lab' && !(n.labs || []).length && !n.labOther) return toast('Tick at least one test first');
+  if (k === 'ref' && !String((n.ref || {}).to || '').trim() && !String((n.ref || {}).why || '').trim()) return toast('Type who you are referring to and the reason');
   if (k === 'mc') ensureMcNo(n, v);
+  if (k === 'rx') { (n.rx || []).forEach(keepMed); useMeds(n.rx); }
   const D = sheetData(k, n, v), qid = (n.qids || {})[k];
   const go = existing => {
     const id = existing && existing.status === 'new' ? existing.id : db.newId('queue');
@@ -1439,6 +1568,7 @@ document.addEventListener('click', e => {
     case 'close-consult': saveNote(); S.view = 'today'; render(); toast('Saved'); break;
     case 'sel': db.get('patients', t.dataset.pid).then(p => { S.sel = p; render(); }).catch(fail); break;
     case 'from-main': { const r = (searchPatients.extra || [])[+t.dataset.i]; if (!r) break; fromMain(r).then(p => { if (t.dataset.mode === 'open') openPatient(p); else { S.sel = p; render(); } }).catch(fail); break; }
+    case 'mp-day': { const M = S.mp, d = t.dataset.d; M.open[d] = !M.open[d]; render(); if (M.open[d]) mpNotes(d); break; }
     case 'open-pt': db.get('patients', t.dataset.pid).then(openPatient).catch(fail); break;
     case 'sel-cur': S.sel = S.pt; S.view = 'today'; render(); break;
     case 'unsel': S.sel = null; render(); break;
@@ -1452,6 +1582,12 @@ document.addEventListener('click', e => {
     case 'editpt': modal(ptForm(S.pt)); break;
     case 'save-pt': t.disabled = true; savePt(t.dataset.pid, t.dataset.then).finally(() => { t.disabled = false; }); break;
     case 'close': closeModal(); break;
+    case 'rx-copy': { const last = rxLast(n); if (!last) break; const have = new Set((n.rx || []).filter(r => r.g).map(medKey)), off = S.rxOff || {};
+      const add = last.rx.filter(r => String(r.g || '').trim()).filter((r, i) => !have.has(medKey(r)) && !off[i]).map(r => ({ ...r }));
+      n.rx = (n.rx || []).filter(r => r.g).concat(add); touch(); render(); toast(add.length + ' medicine' + (add.length === 1 ? '' : 's') + ' copied from ' + fdate(last.date)); break; }
+    case 'rx-copy-hide': S.rxCopyHide = n.id; render(); break;
+    case 'rx-copy-show': S.rxCopyHide = null; render(); break;
+    case 'mm-del': { const L = myMeds().slice(), i = +t.dataset.i; if (!L[i]) break; if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Click again to remove'; break; } L.splice(i, 1); S.me.meds = L; db.set('staff', S.me.id, { meds: L }).then(() => { toast('Removed from My medicines'); render(); drugsDl(); }).catch(fail); break; }
     case 'rx-add': n.rx = n.rx || []; n.rx.push({ g: '', b: '', f: '', q: '', s: '' }); touch(); $('#rxlist').innerHTML = rxRows(n); $('#rxlist .rxwrap:last-child input').focus(); break;
     case 'rx-del': n.rx.splice(+t.dataset.i, 1); touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); break;
     case 'copy-last': case 'copy-from': {
@@ -1482,6 +1618,13 @@ document.addEventListener('click', e => {
         .then(b => pdfPages($('#ipv-' + id), b)).catch(e => { const el = $('#ipv-' + id); if (el) el.innerHTML = '<span class="mute">' + esc(errText(e)) + '</span>'; }); break; }
     case 'img-hide': if (S.imgView) delete S.imgView[t.dataset.img]; render(); break;
     case 'mc-relink': n.mc.dx = null; touch(); render(); break;
+    case 'mcmode': S.mcMode = t.dataset.m; render(); break;
+    case 'ref-relink': n.ref = n.ref || {}; n.ref.dx = null; touch(); render(); break;
+    case 'ref-reset': n.ref = n.ref || {}; n.ref.open = null; touch(); render(); break;
+    case 'ref-savedef': { const v = S.visit, cur = refOpen(n, v), esc2 = x => String(x).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      let tpl = cur; [[v.pfull || v.pname, '{name}'], [String(age(v.pbday)), '{age}'], [v.paddr || (S.pat && S.pat.addr) || '', '{address}']].forEach(([x, ph]) => { if (x) tpl = tpl.replace(new RegExp(esc2(x), 'g'), ph); });
+      S.me.refOpen = tpl; db.set('staff', S.me.id, { refOpen: tpl }).then(() => toast('Saved. New referral letters start with this wording.')).catch(fail);
+      n.ref = n.ref || {}; n.ref.open = null; touch(); render(); break; }
     case 'ape-allnormal': n.ape = n.ape || {}; APE_SYS.forEach(([k]) => { setP(n.ape, 'sys.' + k + '.s', 'N'); }); touch(); render(); break;
     case 'ape-assess': n.ape = n.ape || {}; n.ape.assess = n.a || ''; touch(); render(); break;
     case 'ape-fill': apeFill(); break;
@@ -1548,6 +1691,7 @@ document.addEventListener('input', e => {
     if (t.dataset.vv) { n.vitals = n.vitals || {}; n.vitals[t.dataset.vv] = t.value; touch(); const bm = $('#apeBmi'); if (bm) bm.value = bmiOf(n.vitals); refreshPrev(); db.set('visits', S.visit.id, { vitals: { [t.dataset.vv]: t.value } }).catch(() => {}); return; }
     if (t.dataset.rx) { n.rx[+t.dataset.rx][t.dataset.k] = t.value; touch(); refreshPrev(); return; }
     if (t.dataset.mc) { n.mc = n.mc || { dx: null, rem: '' }; setP(n.mc, t.dataset.mc, t.value); touch(); refreshPrev(); return; }
+    if (t.dataset.rf) { n.ref = n.ref || { dx: null, open: null }; n.ref[t.dataset.rf] = t.value; touch(); refreshPrev(); return; }
     if (t.dataset.ape) { n.ape = n.ape || {}; setP(n.ape, t.dataset.ape, t.value); touch(); refreshPrev(); return; }
   }
   if (t.dataset.ci) { S.ci.v = S.ci.v || {}; S.ci.v[t.dataset.ci] = t.value; return; }
@@ -1566,9 +1710,16 @@ document.addEventListener('change', e => {
   }
   const t = e.target, n = S.note;
   if (t.id === 'demoUser') { if (S.view === 'consult') saveNote(); S.view = 'today'; S.sel = null; S.q = ''; S.ci = {}; db.signIn(t.value, '135790').catch(fail); return; }
+  if (t.id === 'mpM' || t.id === 'mpY') { S.mp[t.id === 'mpM' ? 'm' : 'y'] = t.value; S.mp.open = {}; mpLoad(); return; }
   if (t.id === 'selClinic') { S.clinicId = t.value; watchClinic(); if (S.view === 'consult') S.view = 'today'; render(); }
   else if (t.dataset.actSel === 'hv' && t.value) { S.hv = t.value === S.vid ? null : t.value; render(); }
-  else if (t.dataset.rx && t.dataset.k === 'g' && n) { const r = n.rx[+t.dataset.rx], m = DRUGS.find(x => x[0].toLowerCase() === t.value.trim().toLowerCase()); if (m && !r.f && !r.s) { r.f = m[1]; r.s = m[2]; r.q = r.q || m[3]; touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); } else if (isS2(t.value)) $('#rxlist').innerHTML = rxRows(n); }
+  else if (t.dataset.rx && t.dataset.k === 'g' && n) { const r = n.rx[+t.dataset.rx], v0 = t.value.trim().toLowerCase(), own = myMeds().filter(x => x.g.toLowerCase() === v0).sort((a, b) => (b.n || 0) - (a.n || 0))[0], m = DRUGS.find(x => x[0].toLowerCase() === v0);
+    if (own && !r.f && !r.s) { r.f = own.f; r.s = own.s; r.q = r.q || own.q; if (!r.b && own.b) r.b = own.b; touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); }
+    else if (m && !r.f && !r.s) { r.f = m[1]; r.s = m[2]; r.q = r.q || m[3]; touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); } else if (isS2(t.value)) $('#rxlist').innerHTML = rxRows(n);
+    else { const had = (S.newMeds || new Set()).size; keepMed(r); if ((S.newMeds || new Set()).size !== had) { const w = t.closest('.rxwrap'); if (w && !w.querySelector('.rxnew')) w.insertAdjacentHTML('beforeend', '<div class="rxnew">＋ saved to My medicines</div>'); } } }
+  else if (t.dataset.rx && n && ['f', 's', 'q', 'b'].includes(t.dataset.k)) { const r = n.rx[+t.dataset.rx]; if (r && !(S.newMeds && S.newMeds.has(medKey(r)))) { const had = (S.newMeds || new Set()).size; keepMed(r); if ((S.newMeds || new Set()).size !== had) { const w = t.closest('.rxwrap'); if (w && !w.querySelector('.rxnew')) w.insertAdjacentHTML('beforeend', '<div class="rxnew">＋ saved to My medicines</div>'); } } }
+  else if (t.dataset.rxoff != null) { S.rxOff = S.rxOff || {}; S.rxOff[t.dataset.rxoff] = !t.checked; render(); }
+  else if (t.dataset.mm != null) { const L = myMeds().slice(), i = +t.dataset.mm; if (L[i]) { L[i] = { ...L[i], [t.dataset.k]: t.value.trim() }; S.me.meds = L; db.set('staff', S.me.id, { meds: L }).then(() => toast('Saved')).catch(fail); drugsDl(); } }
   else if (t.dataset.mcck && n) { n.mc = n.mc || { dx: null, rem: '' }; setP(n.mc, 'fit.' + t.dataset.mcck, t.checked); touch(); refreshPrev(); }
   else if (t.dataset.ape && t.tagName === 'SELECT' && n) { n.ape = n.ape || {}; setP(n.ape, t.dataset.ape, t.value); touch(); refreshPrev(); }
   else if (t.dataset.aperad && n) { n.ape = n.ape || {}; setP(n.ape, t.dataset.aperad, t.value); touch(); if (/^(purpose|maint)$/.test(t.dataset.aperad)) render(); else refreshPrev(); }
@@ -1592,7 +1743,7 @@ addEventListener('beforeunload', () => { if (S.view === 'consult') saveNote(); }
 $('#bOut').onclick = () => { if (!DEMO && S.me && !confirm('Log out ' + loginName(S.me) + ' on this device?\n\nTo log in again you need the name and 6-digit PIN.')) return; if (S.view === 'consult') saveNote(); if (DEMO) { S.view = 'today'; db.signIn('secretary@demo.ph', '135790').catch(fail); } else db.signOut(); };
 const net = () => { const on = navigator.onLine, el = $('#net'); el.textContent = on ? 'Online' : 'Offline · saving on this device'; el.classList.toggle('off', !on); if (on) resolvePending(); };
 addEventListener('online', net); addEventListener('offline', net); net();
-const dl = document.createElement('datalist'); dl.id = 'drugs'; dl.innerHTML = DRUGS.map(d => `<option value="${esc(d[0])}">`).join(''); document.body.appendChild(dl);
+drugsDl();
 
 /* ---------------- practice mode: ready-made clinic, no login ---------------- */
 async function demoSeed() {
