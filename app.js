@@ -118,6 +118,29 @@ function weakPin(p) {
 const hiddenEmail = () => 's' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36) + '@staff.happyhearts-emr.app';
 const loginName = x => x.role === 'doctor' ? dname(x) : baseName(x);
 /* the public list of names for the login screen */
+/* remove a staff (e.g. a duplicate account): hidden everywhere and can no longer log in. Their records can move to another staff. */
+function staffRemove(id) {
+  const s = staffById(id); if (!s) return;
+  const others = S.staff.filter(x => x.id !== id && !x.mergedTo && x.role === s.role);
+  modal(`<h2>Remove ${esc(loginName(s))}?</h2><p class="mute" style="margin-top:4px">They disappear from the staff list and the login screen, and can no longer log in. Use this for a duplicate or a staff who left.</p>
+  <label class="f">Move their patients' visits and consult notes to<select id="rmTo"><option value="">Do not move (keep them under this name)</option>${others.map(x => `<option value="${esc(x.id)}"${baseName(x) === baseName(s) ? ' selected' : ''}>${esc(loginName(x))}</option>`).join('')}</select></label>
+  <p class="mute" style="font-size:13px">If this is a duplicate of the same doctor, choose the account they really use, so no record is lost.</p>
+  <div class="acts" style="margin-top:12px"><button class="btn pri" data-act="staff-rm-go" data-sid="${esc(id)}" style="background:var(--red);border-color:var(--red)">Remove</button><button class="btn" data-act="close">Cancel</button></div>`);
+}
+async function staffRemoveGo(id) {
+  const to = ($('#rmTo') || {}).value || '', s = staffById(id); if (!s) return closeModal();
+  modal('<h2>Removing…</h2><p id="rmProg" class="mute">Please wait.</p>');
+  let moved = 0, bad = 0;
+  try {
+    if (to) for (const col of ['visits', 'notes', 'followups']) {
+      const l = await db.find(col, [['doctorId', '==', id]]).catch(() => []);
+      for (const d of l) { try { await db.set(col, d.id, { doctorId: to }); moved++; } catch (e) { bad++; } }
+    }
+    await db.set('staff', id, { active: false, mergedTo: to || 'removed', removedBy: S.me.name || '', removedAt: stamp() });
+    await db.del('logins', id).catch(() => {}); await db.del('pins', id).catch(() => {});
+    closeModal(); toast(loginName(s) + ' removed' + (moved ? ' · ' + moved + ' record(s) moved' : '') + (bad ? ' · ' + bad + ' could not be moved' : '')); render();
+  } catch (e) { modal(`<h2>Not removed</h2><p>${esc(errText(e))}</p><button class="btn" data-act="close">Close</button>`); }
+}
 function syncLogin(x) { if (!x || x.noLogin || !x.email || x.mergedTo) return Promise.resolve(); return db.set('logins', x.id, { name: loginName(x), role: x.role, admin: !!x.admin, email: x.email, active: !!x.active }); }
 const greet = d => { const h = new Date().getHours(), f = firstName(d); return (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (f ? ', ' + f : ''); };
 const short = d => d ? 'Dr. ' + baseName(d).split(/\s+/).slice(-1)[0] : '';
@@ -860,6 +883,9 @@ P.ape = n => {
   </div>${prevCard('ape', n, 'APE form preview')}</div>`;
 };
 P.pf = (n, v) => `<div class="split"><div class="card"><h2>Finish consult</h2><p class="mute" style="margin-top:0">Fees are recorded by the secretary in HappyHearts Main.</p>
+  <div class="sec">FOLLOW-UP</div><div class="fufin"><label class="f" style="max-width:220px;margin:0">Follow-up date<input type="date" data-f="fu" value="${esc(n.fu || '')}" min="${today()}"></label>
+  <button class="btn sm${n.fu ? '' : ' pri'}" data-act="nofu">${n.fu ? 'No follow-up' : '✓ No follow-up'}</button></div>
+  <small class="mute" style="display:block;margin:4px 0 12px">Same date as on the prescription. The secretary sees it in Follow-ups to remind, even without a prescription.</small>
   <div class="acts"><button class="btn pri" data-act="finish">${v.status === 'done' ? 'Save changes' : 'Finish consult'}</button>${v.status === 'done' ? '<span class="chip ok">Finished</span>' : ''}</div></div>
   <div class="card"><h2>Sent to the secretary</h2>${['rx', 'lab', 'mc'].map(k => `<div class="row"><span>${KIND[k]}</span>${sentState(n, k) || '<span class="chip">Not sent</span>'}</div>`).join('')}</div></div>`;
 function pastVisit(x, num) {
@@ -1057,7 +1083,8 @@ V.admin = () => {
     <td data-l="Login">${s.noLogin ? `<span class="chip">No login · own EMR</span><br><button class="btn sm" data-act="give-login" data-sid="${s.id}" style="margin-top:4px">Give EMR login</button>` : `<span class="chip ${P[s.id] ? 'ok' : ''}">${P[s.id] ? 'PIN set' : 'Email / password'}</span><br><button class="btn sm" data-act="set-pin" data-sid="${s.id}" style="margin-top:4px">${s.id === S.me.id ? 'Change my PIN' : 'Set new PIN'}</button>`}</td>
     <td data-l="E-signature">${s.role === 'doctor' ? `<div class="acts">${s.sig ? `<img class="sigthumb" src="${s.sig}" alt="Signature of ${esc(s.name)}">` : '<span class="mute" style="font-size:13px">None</span>'}<label class="btn sm">Upload<input type="file" data-sigfor="${s.id}" accept="image/*" hidden></label></div>` : '<span class="mute">–</span>'}</td>
     <td data-l="Options">${s.role === 'doctor' ? `<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="ownEmr"${s.ownEmr ? ' checked' : ''}> Uses own EMR</label>` : ''}<label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="admin"${s.admin ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Admin</label></td>
-    <td><label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="active"${s.active ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Active</label></td></tr>`).join('')}</tbody></table>
+    <td><label class="ck"><input type="checkbox" data-staff="${s.id}" data-k="active"${s.active ? ' checked' : ''}${s.id === S.me.id ? ' disabled' : ''}> Active</label>${s.id === S.me.id ? '' : `<button class="btn sm ghost" data-act="staff-rm" data-sid="${s.id}" style="margin-top:4px;color:var(--red)">Remove</button>`}</td></tr>`).join('')}</tbody></table>
+  <small class="mute">To change a name, click the name box, type, then click outside the box. It saves by itself.</small>
 </div>
   <div class="card"><h2>Add staff</h2><div class="addst">
     <label class="f">Full name<input id="nsName" placeholder="e.g. Juan A. Dela Cruz"></label>
@@ -1439,6 +1466,9 @@ document.addEventListener('click', e => {
     case 'lab-rm': { if (!n) break; n.labs = (n.labs || []).filter(x => x !== t.dataset.name); touch(); render(); break; }
     case 'lab-pdf': { const w = window.open('', '_blank'); lab('emr_pdf', { ref: t.dataset.ref, vid: t.dataset.vid || '', img: t.dataset.img || '' }).then(r => stampFoot(r.b64, r.foot)).then(b => { const u = URL.createObjectURL(b64Blob(b, 'application/pdf')); if (w) w.location = u; else window.open(u, '_blank'); }).catch(e => { if (w) w.close(); fail(e); }); break; }
     case 'rtab': S.rtab = t.dataset.r; render(); break;
+    case 'nofu': if (n) { n.fu = ''; touch(); render(); } break;
+    case 'staff-rm': staffRemove(t.dataset.sid); break;
+    case 'staff-rm-go': staffRemoveGo(t.dataset.sid); break;
     case 'img-show': { S.imgView = S.imgView || {}; S.imgView[t.dataset.img] = 1; const id = t.dataset.img, rq = { ref: t.dataset.ref, vid: t.dataset.vid || '', img: id }; render();
       (S.imgPdf && S.imgPdf[id] ? Promise.resolve(S.imgPdf[id]) : lab('emr_pdf', rq).then(r => stampFoot(r.b64, r.foot)).then(b => { S.imgPdf = S.imgPdf || {}; S.imgPdf[id] = b; return b; }))
         .then(b => pdfPages($('#ipv-' + id), b)).catch(e => { const el = $('#ipv-' + id); if (el) el.innerHTML = '<span class="mute">' + esc(errText(e)) + '</span>'; }); break; }

@@ -433,3 +433,4 @@ pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height
 .futbl td[data-l="Reason"]{font-size:12px;line-height:1.4}
 /* same title size on every printout: larger than the section names, smaller than before */
 .k-lab .lt,.k-mc .lt{font-size:1.25em}
+.fufin{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
