@@ -522,7 +522,7 @@ function renderTop() {
   if (isAdmin()) tabs.push(['admin', 'Staff & clinic']);
   tabs.push(['settings', 'Settings']);
   const cur = S.view === 'consult' ? 'today' : S.view === 'patient' ? 'patients' : S.view;
-  $('#nav').innerHTML = `<div class="sideclinic">${esc(cl(S.clinicId).name)}</div>` + tabs.map(([k, l, b]) => `<button data-view="${k}" class="${cur === k ? 'on' : ''}"${cur === k ? ' aria-current="page"' : ''}>${ico(k)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
+  $('#nav').innerHTML = tabs.map(([k, l, b]) => `<button data-view="${k}" class="${cur === k ? 'on' : ''}"${cur === k ? ' aria-current="page"' : ''}>${ico(k)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
 }
 /* practice mode: secretary works without logging in; each doctor logs in with a password */
 function docLoginForm(msg) {
@@ -649,6 +649,7 @@ V.fu = () => {
   const t = today(), tab = S.fuTab || 'due', due = fuDue().sort((a, b) => a.fu.localeCompare(b.fu) || a.pname.localeCompare(b.pname));
   const missed = (S.fu || []).filter(f => f.fu < t && S.fuSeen && S.fuSeen[f.id] === false).sort((a, b) => b.fu.localeCompare(a.fu));
   const done = due.filter(f => f.remindedAt).sort((a, b) => (b.remindedAt || '').localeCompare(a.remindedAt || ''));
+  const up = (S.fu || []).filter(f => f.fu > addDays(t, 3)).sort((a, b) => a.fu.localeCompare(b.fu) || a.pname.localeCompare(b.pname));
   const ct = f => { const P = S.fuPt || {}; return !(f.pid in P) || P[f.pid] === null && !S.fuPtDone ? null : (P[f.pid] && P[f.pid].contact) || ''; };
   const dd = f => { const n = Math.round((new Date(f.fu + 'T12:00:00') - new Date(t + 'T12:00:00')) / 864e5); return n === 0 ? ['Today', 'var(--red)'] : n === 1 ? ['Tomorrow', 'var(--red)'] : n > 1 ? ['In ' + n + ' days', 'var(--warn)'] : [(-n) + (n === -1 ? ' day' : ' days') + ' ago', 'var(--mute)']; };
   const reason = f => { const w = String(f.why || '').replace(/^Bring results:\s*/i, ''); return w ? esc(w) + ' result' + (/,/.test(w) ? 's' : '') : '<span class="mute">Check-up</span>'; };
@@ -661,8 +662,8 @@ V.fu = () => {
   const tbl = (L, empty) => L.length ? `<table class="tbl stack futbl"><colgroup><col style="width:120px"><col style="width:22%"><col style="width:150px"><col><col style="width:270px"></colgroup><thead><tr><th>Due</th><th>Patient</th><th>Contact</th><th>Reason</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table>` : `<div class="empty">${empty}</div>`;
   const seg = (k, l, n) => `<button class="${tab === k ? 'on' : ''}" data-act="fu-tab" data-r="${k}">${l}<i>${n}</i></button>`;
   return `<div class="card"><div class="head" style="margin:0"><h1 style="font-size:22px">Follow-ups to remind</h1><button class="btn sm" data-act="fu-tpl">✎ Edit SMS message</button></div>
-  <div class="rseg">${seg('due', 'Due in 3 days', due.length)}${seg('missed', 'Missed (no visit yet)', missed.length)}${seg('done', 'Reminded', done.length)}</div>
-  ${tab === 'due' ? tbl(due, 'Nobody to remind in the next 3 days.') : tab === 'missed' ? tbl(missed, 'No missed follow-ups.') : tbl(done, 'Nobody marked as reminded yet.')}</div>`;
+  <div class="rseg">${seg('due', 'Due in 3 days', due.length)}${seg('up', 'Upcoming', up.length)}${seg('missed', 'Missed (no visit yet)', missed.length)}${seg('done', 'Reminded', done.length)}</div>
+  ${tab === 'due' ? tbl(due, 'Nobody to remind in the next 3 days.') : tab === 'up' ? tbl(up, 'No follow-ups after the next 3 days.') : tab === 'missed' ? tbl(missed, 'No missed follow-ups.') : tbl(done, 'Nobody marked as reminded yet.')}</div>`;
 };
 function fuTplModal() {
   modal(`<h2>SMS reminder message</h2><p class="mute" style="margin:4px 0 10px">One message for the whole clinic. These words are filled in for each patient: <b>{patient}</b> <b>{doctor}</b> <b>{date}</b> <b>{day}</b></p>
@@ -691,14 +692,15 @@ function fuAct(a, t) {
   return false;
 }
 
+const qTests = q => { const sh = q.sheet || {}, L = (sh.labs || []).slice(); if (sh.labOther) L.push(sh.labOther); return L.length ? `<small class="qtests">${esc(L.join(' · '))}</small>` : ''; };
 V.queue = () => {
   setTimeout(() => draftStatus(), 50);
   const seen = new Set(), all = [...S.qNew, ...S.qDay].filter(q => !seen.has(q.id) && seen.add(q.id) && q.status !== 'deleted');
   const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
   const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
-  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small></td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
-    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
+  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small>${q.kind === 'lab' ? qTests(q) : ''}</td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
+    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}${q.kind === 'lab' ? '' : `<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button>`}<button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
   return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests and medical certificates sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> once the patient confirms it will be done at HappyHearts (it can be withdrawn while it waits); reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
   <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
@@ -1653,9 +1655,10 @@ async function demoPatients(j, d, m) {
   await fuP('H26-006', 'Mendoza', 'Ana', 'F', '1990-06-21', '', d, fwd(1), ago(7), '');
   await fuP('H26-007', 'Garcia', 'Lito', 'M', '1965-08-09', '0915 222 9090', m, fwd(3), ago(11), 'Bring results: 2D Echo');
   await fuP('H26-008', 'Ramos', 'Elena', 'F', '1980-01-17', '0999 101 2020', d, ago(2), ago(16), '');
+  await fuP('H26-009', 'Torres', 'Mila', 'F', '1975-04-30', '0920 888 4455', d, fwd(12), ago(2), 'Bring results: HbA1c');
 }
 /* practice data is rebuilt whenever the sample patients change (keeps the theme choice) */
-const DEMO_DATA_V = '5';
+const DEMO_DATA_V = '6';
 let demoStale = false;
 if (DEMO) { try { if (localStorage.getItem('hhDemoV') !== DEMO_DATA_V) { const th = localStorage.getItem('hhTheme'), ac = localStorage.getItem('hhAccent'); localStorage.clear(); sessionStorage.clear(); if (th) localStorage.setItem('hhTheme', th); if (ac) localStorage.setItem('hhAccent', ac); localStorage.setItem('hhDemoV', DEMO_DATA_V); demoStale = true; } } catch (x) {} }
 if (demoStale) location.reload();
