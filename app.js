@@ -513,7 +513,9 @@ function watchClinic() {
 async function fixDupPatients() {
   if (!S.me) return;
   try {
-    if (isAdmin()) {
+    const gate = 'hhDupFix-' + S.me.id, last = (() => { try { return localStorage.getItem(gate); } catch (e) { return ''; } })();
+    if (isAdmin() || last !== today()) {   /* any staff may join duplicates (once a day per device); the admin each time */
+      try { localStorage.setItem(gate, today()); } catch (e) {}
       const all = await db.find('patients', []), by = {}; let n = 0;
       all.filter(p => p.no && !p.mergedTo).forEach(p => { (by[p.no] = by[p.no] || []).push(p); });
       for (const no of Object.keys(by)) {
@@ -521,7 +523,7 @@ async function fixDupPatients() {
         g.sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')) || a.id.localeCompare(b.id));
         const keep = g[0];
         for (const d of g.slice(1)) {
-          for (const col of isDoc() ? ['visits', 'followups', 'queue', 'notes', 'scans', 'certs'] : ['visits', 'followups', 'queue']) {   /* the admin doctor may move notes too */ const l = await db.find(col, [['pid', '==', d.id]]).catch(() => []); for (const x of l) await db.set(col, x.id, { pid: keep.id }).catch(() => {}); }
+          for (const col of isDoc() && isAdmin() ? ['visits', 'followups', 'queue', 'notes', 'scans', 'certs'] : ['visits', 'followups', 'queue']) {   /* the admin doctor may move notes too */ const l = await db.find(col, [['pid', '==', d.id]]).catch(() => []); for (const x of l) await db.set(col, x.id, { pid: keep.id }).catch(() => {}); }
           const fill = {}; ['contact', 'addr', 'allergies', 'mid', 'bday', 'sex'].forEach(k => { if (!keep[k] && d[k]) fill[k] = d[k]; });
           if (Object.keys(fill).length) { await db.set('patients', keep.id, fill).catch(() => {}); Object.assign(keep, fill); }
           await db.set('patients', d.id, { mergedTo: keep.id, mergedNo: no, no: '', key: '', mergedAt: stamp() });
@@ -1306,7 +1308,10 @@ async function openVisit(vid) {
     if (!n) n = { id: vid, pid: v.pid, doctorId: S.me.id, clinicId: v.clinicId, date: v.date, time: v.time, vitals: clone(v.vitals || {}), s: '', o: '', a: '', p: '', rx: [], rxNote: '', fu: '', labs: [], labOther: '', mc: { dx: null, rem: '' }, sent: {}, _new: true };
     S.note = n;
     if (v.status === 'waiting' && v.doctorId === S.me.id) { v.status = 'in'; db.set('visits', vid, { status: 'in' }).catch(fail); }
-    const h = await db.find('notes', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]]).catch(() => []);
+    const h0 = await db.find('notes', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]]).catch(() => []);
+    /* also earlier visits saved under the same H number on another copy of the patient record */
+    const h1 = v.pno ? await db.find('notes', [['doctorId', '==', S.me.id], ['pno', '==', v.pno]]).catch(() => []) : [];
+    const seenN = new Set(), h = h0.concat(h1).filter(x => !seenN.has(x.id) && seenN.add(x.id));
     S.hist = mergeHist(h);
     S.labQ = null; sub('labq', db.watch('queue', [['visitId', '==', vid], ['kind', '==', 'lab']], l => { S.labQ = l.find(x => x.labRef) || l[0] || null; const el = $('#labHHstate'); if (el) el.innerHTML = labHHState(); }, () => {}));
     sub('scans', db.watch('scans', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]], l => { S.scans = l; if (S.view === 'consult' && S.tab === 'scan' && !S.hv) render(); }, () => {}));
