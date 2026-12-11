@@ -470,3 +470,14 @@ pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height
 .mpday:first-child{border-top:0}.mpday b{flex:1}.mpday .mpsw{color:#2849a3;font-weight:700;font-size:13px}.mplist{padding:0 0 10px 14px}
 
 .btn.ownon{background:#fff4e5;border-color:#e0a800;color:#8a5a00;font-weight:700}
+.btn.reop{border-color:#1d4ed8;color:#1d4ed8;font-weight:700}
+.roerr{margin-top:8px;background:#fff4e5;border:1px solid #e0a800;color:#8a5a00;border-radius:8px;padding:8px 12px;font-size:13px}
+
+/* print layout (Print queue › Edit) */
+.sf2>.sgi,.sf2>.sgnm,.sf2>.sgd{max-width:72mm}.sheet.A4 .sf2>.sgi,.sheet.A4 .sf2>.sgnm,.sheet.A4 .sf2>.sgd{max-width:96mm}
+.sheet.A5.adj-m-narrow{padding:5mm 6mm 6mm}.sheet.A5.adj-m-wide{padding:12mm 15mm 13mm}
+.sheet.A4.adj-m-narrow{padding:8mm 10mm 9mm}.sheet.A4.adj-m-wide{padding:19mm 23mm 20mm}
+.adj-n-small .sf2 .sgnm b{font-size:.92em}.adj-n-two .sf2>.sgnm{max-width:46mm}.sheet.A4.adj-n-two .sf2>.sgnm{max-width:62mm}
+.qewrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}.qeform{flex:1 1 340px;min-width:0}.qepv{flex:0 1 290px;min-width:220px;display:flex;flex-direction:column;gap:6px}
+.qesec{margin:16px 0 8px;font-size:12px;font-weight:800;letter-spacing:1px;color:var(--accent,#9f0f25)}
+.seg{display:flex;border:1px solid var(--line,#d6d0ca);border-radius:9px;overflow:hidden;margin-top:4px}.seg button{flex:1;border:0;background:none;padding:8px 4px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;color:inherit;min-height:38px}.seg button.on{background:#9f0f25;color:#fff}
