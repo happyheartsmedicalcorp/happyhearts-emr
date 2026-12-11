@@ -287,6 +287,8 @@ async function delVisit(id) {
   if (why.length < 3) return er('Type the reason for deleting.');
   if (!pin) return er('Type your PIN.');
   if (v.status !== 'waiting') return er('The doctor already started this consult, so it cannot be deleted.');
+  const live = await db.get('visits', v.id).catch(() => null);
+  if (live && live.status !== 'waiting') return er('The doctor just opened this patient, so it cannot be deleted now.');
   try { await db.changePw(pin, pin); } catch (e) { return er(/credential|password|auth\/wrong|invalid/i.test(String((e && (e.code || e.message)) || '')) ? 'Wrong PIN.' : errText(e)); }
   if (alsoMain) { try { await main('void', { ref: v.mainRef, reason: why, by: S.me.name }, 1); } catch (e) { return er(errText(e)); } }
   try {
@@ -1389,6 +1391,7 @@ async function openVisit(vid) {
   S.vid = vid; S.hv = null; S.tab = 'soap'; S.rxOff = {}; S.rxCopyHide = null; S.newMeds = new Set(); S.mcMode = ''; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
   try {
     const v = await db.get('visits', vid); if (!v) throw new Error('Visit not found');
+    if (v.status === 'removed') { toast('The secretary deleted this entry (' + (v.removeReason || 'no reason given') + ').'); S.view = 'today'; render(); return; }
     S.visit = v;
     S.pat = await db.get('patients', v.pid).catch(() => null);
     let n = await db.get('notes', vid);
@@ -1743,7 +1746,11 @@ document.addEventListener('click', e => {
     case 'ape-assess': n.ape = n.ape || {}; n.ape.assess = n.a || ''; touch(); render(); break;
     case 'ape-fill': apeFill(); break;
     case 'ape-blank': preview(apeBlank()); break;
-    case 'finish': saveNote(); db.set('visits', S.visit.id, { status: 'done', finished: stamp() }).catch(fail); S.visit.status = 'done'; S.view = 'today'; render(); toast('Consult finished'); break;
+    case 'finish': { saveNote(); const vv = S.visit; S.view = 'today'; render();
+      db.get('visits', vv.id).then(live => {
+        if (live && live.status === 'removed') { toast('Saved your notes. The secretary had deleted this entry, so it stays off the list. Ask her if it was a mistake.', 8000); return; }
+        vv.status = 'done'; return db.set('visits', vv.id, { status: 'done', finished: stamp() }).then(() => toast('Consult finished'));
+      }).catch(fail); break; }
     case 'preview-here': if (t.dataset.kind === 'mc') ensureMcNo(n, S.visit); preview(sheetData(t.dataset.kind, n, S.visit)); render(); break;
     case 'reprint-old': { const x = S.hist.find(h => h.id === t.dataset.vid); preview(sheetData(t.dataset.kind, x, S.visit)); break; }
     case 'qprint': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (q) preview(q.sheet, q.id); break; }
