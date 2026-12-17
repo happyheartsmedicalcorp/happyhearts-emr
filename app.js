@@ -759,8 +759,11 @@ function renderTop() {
   if (isAdmin()) tabs.push(['admin', 'Staff & clinic']);
   tabs.push(['settings', 'Settings']);
   const cur = S.view === 'consult' ? 'today' : S.view === 'patient' ? 'patients' : S.view;
-  $('#nav').innerHTML = tabs.map(([k, l, b]) => `<button data-view="${k}" class="${cur === k ? 'on' : ''}"${cur === k ? ' aria-current="page"' : ''}>${ico(k)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('');
+  $('#nav').innerHTML = tabs.map(([k, l, b]) => `<button data-view="${k}" class="${cur === k ? 'on' : ''}"${cur === k ? ' aria-current="page"' : ''}>${ico(k)}<span>${l}</span>${b ? `<span class="badge">${b}</span>` : ''}</button>`).join('') + appLinks();
 }
+/* links to the other two HappyHearts apps (open in a new tab); change here if they move */
+const MAIN_LINK = 'https://happyheartsmedicalcorp.github.io/happyhearts-main/', LABAPP_LINK = 'https://happyheartsmedicalcorp.github.io/results/staff.html';
+const appLinks = () => `<div class="applinks"><span>Other HappyHearts apps</span><a href="${MAIN_LINK}" target="_blank" rel="noopener">📋 Main census ↗</a><a href="${LABAPP_LINK}" target="_blank" rel="noopener">🧪 Lab app ↗</a></div>`;
 /* practice mode: secretary works without logging in; each doctor logs in with a password */
 function docLoginForm(msg) {
   const docs = S.staff.filter(x => x.role === 'doctor' && x.active && !x.noLogin).sort((a, b) => a.name.localeCompare(b.name));
@@ -1281,6 +1284,7 @@ V.settings = () => {
   const th = pref('hhTheme') || 'light', ac = pref('hhAccent');
   const opt = (v, l, d) => `<button class="thopt${th === v ? ' on' : ''}" data-act="set-theme" data-v="${v}" aria-pressed="${th === v}"><span class="thsw th-${v || 'auto'}"></span><b>${l}</b><small>${d}</small></button>`;
   return `<div class="head"><div><h1>Settings</h1><div class="mute">Display choices are saved on this device only. Printed papers always keep the HappyHearts red.</div></div></div>
+  <div class="card setapps"><h2>Other HappyHearts apps</h2><p class="mute" style="margin-top:0">They open in a new tab.</p>${appLinks()}</div>
   <div class="card"><h2>Mode</h2><div class="thopts">${opt('light', 'Light', 'White background (default)')}${opt('dark', 'Dark', 'Easy on the eyes at night')}${opt('auto', 'Auto', 'Follows this device')}</div></div>
   <div class="card"><h2>Colour</h2><p class="mute" style="margin-top:0">Used for buttons, tabs and highlights.</p><div class="accs">${ACCENTS.map(([v, l, hex]) => `<button class="acc${ac === v ? ' on' : ''}" data-act="set-accent" data-v="${v}" aria-pressed="${ac === v}"><span style="background:${hex}"></span>${l}</button>`).join('')}</div></div>
   ${isDoc() ? '<div class="card"><h2>Rx details and e-signature</h2><button class="btn" data-view="rxset">Open My Rx &amp; e-signature</button></div>' : ''}
