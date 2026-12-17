@@ -117,7 +117,7 @@ textarea{min-height:74px;resize:vertical}
 .sf{display:flex;justify-content:space-between;align-items:flex-end;gap:6mm;margin-top:3mm}
 .sfu{font-size:.85em}
 .sgn{text-align:center;min-width:52mm;font-size:.82em}.sgn b{font-size:1.1em;display:block}
-.sgn img{height:13mm;display:block;margin:0 auto -2mm}.sgl{border-top:.3mm solid #111;margin-bottom:1mm}
+.sgn img{height:19mm;max-width:100%;object-fit:contain;display:block;margin:0 auto -3mm}.sgl{border-top:.3mm solid #111;margin-bottom:1mm}
 #printRoot{display:none}
 @media print{body>*:not(#printRoot){display:none!important}#printRoot{display:block}#printRoot .sheet{transform:none;box-shadow:none}body{background:#fff}}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -141,7 +141,7 @@ textarea{min-height:74px;resize:vertical}
 .ape .aln{margin-top:.9mm}
 .ape .acl{display:grid;gap:.4mm;margin-top:.6mm;font-size:.92em}
 .ape .aft{display:grid;grid-template-columns:1fr 1.15fr;gap:5mm;margin-top:1.6mm;align-items:end}
-.ape .asg{text-align:center;font-size:.9em}.ape .asg img{height:9mm;display:block;margin:0 auto -1.5mm}
+.ape .asg{text-align:center;font-size:.9em}.ape .asg img{height:13mm;max-width:100%;object-fit:contain;display:block;margin:0 auto -2mm}
 .ape .aauth{font-size:.8em;border:.25mm solid #999;padding:1.2mm 1.6mm;line-height:1.22}
 .ape .anote{font-size:.72em;color:#444;margin-top:2mm;text-align:justify;line-height:1.2}
 
@@ -202,7 +202,7 @@ textarea{min-height:74px;resize:vertical}
 .sf2{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:5mm;margin-top:3mm;align-items:end}
 .sf2>.sgi,.sf2>.sgnm,.sf2>.sgd{grid-column:2;text-align:center;min-width:54mm;font-size:.82em}
 .sf2>.sfu{grid-column:1;font-size:.9em;align-self:end}
-.sf2 .sgi img{height:13mm;display:block;margin:0 auto -2mm}
+.sf2 .sgi img{height:19mm;max-width:100%;object-fit:contain;display:block;margin:0 auto -3mm}
 .sf2 .sgnm b{font-size:1.1em}
 .sf2.mcf>.sfl{grid-column:1;grid-row:1/4;align-self:end}
 .k-mc .mc{font-size:1.06em;line-height:1.55}

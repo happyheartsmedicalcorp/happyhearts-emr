@@ -417,7 +417,7 @@ function sheetHtml(D, size) {
   ${title}<div class="sbody">${body}</div>
   <div class="sf2${D.kind === 'mc' ? ' mcf' : ''}">${D.kind === 'mc' ? `<div class="sfl">${left}</div>` : ''}<div class="sgi"><img class="sgw" src="${HH_NAME}" alt="">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:11mm"></div>'}<div class="sgl"></div></div>
   ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}${(D.kind === 'rx' || D.kind === 'mc' || D.kind === 'ref') && d.titles ? ', ' + esc(d.titles) : ''}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
-  ${D.rxo ? `<div class="eref">E-Ref. No. <b>${D.eref ? esc(D.eref) : 'given when sent or printed'}</b></div>` : ''}${D.kind === 'ref' ? `<div class="vfy"><span>Referral No. <b>${D.refNo ? esc(D.refNo) : 'given when sent or printed'}</b></span></div>` : ''}${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent or printed'}</b></span></div>` : ''}</div>`;
+  ${D.kind === 'rx' || D.kind === 'lab' ? `<div class="eref">E-Ref. No. <b>${D.eref ? esc(D.eref) : 'given when sent, printed or downloaded'}</b></div>` : ''}${D.kind === 'ref' ? `<div class="vfy"><span>Referral No. <b>${D.refNo ? esc(D.refNo) : 'given when sent, printed or downloaded'}</b></span></div>` : ''}${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent, printed or downloaded'}</b></span></div>` : ''}</div>`;
 }
 const mcDx = n => n.mc && n.mc.dx != null ? n.mc.dx : n.a;
 /* medical certificate numbers: MC-26-XXXXXC (random, last letter is a check letter) kept in a register so a certificate can be verified */
@@ -436,8 +436,8 @@ function ensureMcNo(n, v) {
    Not a visit, not sent to HappyHearts Main or the Lab, no patient number, not counted. Saved with the doctor's own notes (notes, rxonly: true).
    Every paper sent or printed gets an E-Ref. No. (HH-R26-XXXXXX Rx, HH-L26-XXXXXX lab; last letter is a check letter), kept in the certificate
    register so the clinic can verify it (Patients › Verify). ---------- */
-function newEref(k) { const r = crypto.getRandomValues(new Uint8Array(5)); const b = 'HH-' + (k === 'lab' ? 'L' : 'R') + today().slice(2, 4) + '-' + Array.from(r, x => CA[x % CA.length]).join(''); return b + mcCheck(b); }
-const erefValid = s => /^HH-[RL]\d{2}-[2-9A-HJ-NP-Z]{6}$/.test(s) && mcCheck(s.slice(0, -1)) === s.slice(-1);
+function newEref(k) { const r = crypto.getRandomValues(new Uint8Array(5)); const b = 'HH-' + ({ lab: 'L', ape: 'A' }[k] || 'R') + today().slice(2, 4) + '-' + Array.from(r, x => CA[x % CA.length]).join(''); return b + mcCheck(b); }
+const erefValid = s => /^HH-[RLA]\d{2}-[2-9A-HJ-NP-Z]{6}$/.test(s) && mcCheck(s.slice(0, -1)) === s.slice(-1);
 const rxoWho = () => ({ last: '', first: '', mid: '', age: '', sex: '', addr: '', note: '' });
 const rxoNameOf = w => w && (String(w.last || '').trim() || String(w.first || '').trim()) ? pname(w) : '';
 const rxoEmpty = n => !rxoNameOf(n.who) && !(n.rx || []).some(r => String(r.g || '').trim()) && !(n.labs || []).length && !n.labOther;
@@ -451,12 +451,37 @@ function rxoMissing(n, k) {
   if (n.void) return 'This Rx only was voided. Use "Copy as new" instead.';
   return '';
 }
+/* E-Ref. No. for a prescription, lab request or APE form (Rx only or a visit), kept in the register so it can be verified */
 function ensureEref(n, k) {
+  const v = S.visit || {}, w = n.who || {};
   n.eref = n.eref || {}; n.erefAt = n.erefAt || {};
   if (!n.eref[k]) { n.eref[k] = newEref(k); n.erefAt[k] = stamp(); }
-  const no = n.eref[k], w = n.who || {};
-  db.set('certs', no, { no, kind: k === 'lab' ? 'rxo-lab' : 'rxo-rx', rxo: true, noteId: n.id, pid: '', pno: '', pname: rxoNameOf(w), page: w.age || '', psex: w.sex || '', date: n.date, doctorId: S.me.id, doctor: S.me.name, items: rxoItems(n, k), issued: n.erefAt[k], updated: stamp(), void: false }, false).catch(fail);
+  const no = n.eref[k], items = k === 'ape' ? ((n.ape || {}).cls ? 'Class ' + n.ape.cls : '') + ((n.ape || {}).co ? ' · ' + n.ape.co : '') : rxoItems(n, k);
+  db.set('certs', no, { no, kind: (n.rxonly ? 'rxo-' : '') + k, rxo: !!n.rxonly, noteId: n.id, pid: n.rxonly ? '' : v.pid || '', pno: n.rxonly ? '' : v.pno || '', pname: n.rxonly ? rxoNameOf(w) : v.pname || '', page: n.rxonly ? w.age || '' : String(age(v.pbday) || ''), psex: n.rxonly ? w.sex || '' : v.psex || '', date: n.date || v.date, doctorId: S.me.id, doctor: S.me.name, items, issued: n.erefAt[k], updated: stamp(), void: false }, false).catch(fail);
   saveNote();
+}
+/* before a paper leaves the EMR (print queue, print here, download): is it filled in? */
+function docReady(n, k) {
+  if (n.rxonly) return rxoMissing(n, k);
+  if (k === 'rx' && !(n.rx || []).some(r => String(r.g || '').trim() && !isS2(r.g))) return 'Add at least one medicine first';
+  if (k === 'lab' && !(n.labs || []).length && !n.labOther) return 'Tick at least one test first';
+  if (k === 'ref' && !String((n.ref || {}).to || '').trim() && !String((n.ref || {}).why || '').trim()) return 'Type who you are referring to and the reason';
+  return '';
+}
+/* every paper gets its number: med cert MC-…, referral RF-…, prescription HH-R…, lab request HH-L…, APE HH-A… */
+function numberFor(n, k) {
+  if (k === 'mc') ensureMcNo(n, S.visit);
+  else if (k === 'ref') ensureRefNo(n, S.visit);
+  else if (['rx', 'lab', 'ape'].includes(k)) ensureEref(n, k);
+  if (k === 'rx') { (n.rx || []).forEach(keepMed); useMeds(n.rx); }
+}
+function dlPdf(k, btn) {
+  const n = S.note; if (!n) return;
+  const er = docReady(n, k); if (er) return toast(er);
+  numberFor(n, k);
+  const l0 = btn ? btn.textContent : ''; if (btn) { btn.disabled = true; btn.textContent = 'Making PDF…'; }
+  sheetPdf(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5').then(() => { n.dl = { ...(n.dl || {}), [k]: stamp() }; saveNote(); toast('PDF downloaded. You can send it to the patient.'); render(); })
+    .catch(fail).finally(() => { if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = l0; } });
 }
 function rxoEdit(n) {
   n.who = { ...rxoWho(), ...(n.who || {}) };
@@ -488,7 +513,7 @@ function rxoVoid() {
   Object.values(n.eref || {}).forEach(no => db.set('certs', no, { void: true, voidAt: n.voidAt, doctorId: S.me.id }).catch(fail));
   toast('Voided'); render();
 }
-const rxoBar = (k, n) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}"${n.void ? ' disabled' : ''}>${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}"${n.void ? ' disabled' : ''}>Print / PDF now</button>${sentState(n, k)}</div><small class="mute">${(n.eref || {})[k] ? 'E-Ref. No. <b>' + esc(n.eref[k]) + '</b>. ' : 'The E-Ref. No. is given when you send or print. '}Saved under My patients › Rx only.</small>`;
+const rxoBar = (k, n) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}"${n.void ? ' disabled' : ''}>${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="dl-pdf" data-kind="${k}"${n.void ? ' disabled' : ''}>⬇ Download PDF</button><button class="btn" data-act="preview-here" data-kind="${k}"${n.void ? ' disabled' : ''}>Print here</button>${sentState(n, k)}${dlState(n, k)}</div><small class="mute">${(n.eref || {})[k] ? 'E-Ref. No. <b>' + esc(n.eref[k]) + '</b>. ' : 'The E-Ref. No. is given when you send, print or download. '}Saved under My patients › Rx only.</small>`;
 function rxoView() {
   const v = S.visit, n = S.note, w = n.who || {};
   const iv = (k, l, ph, more) => `<label class="f">${l}<input data-rw="${k}" value="${esc(w[k])}" placeholder="${ph || ''}" autocomplete="off"${more || ''}></label>`;
@@ -552,7 +577,7 @@ function apeSheet(D) {
   <div class="aln"><span class="al">Recommendations / treatment / referral:</span> ${br(A.recom)}${W(1)}</div>
   <div class="aft"><div class="asg"><img class="sgw" src="${HH_NAME}" alt="">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:9mm"></div>'}<div class="sgl"></div><b>${d.name ? esc(d.name) : '&nbsp;'}</b><br>Examining physician · PRC Lic. No. ${d.prc ? esc(d.prc) : '__________'} · Date: ${D.date ? esc(fdate(D.date)) : '__________'}</div>
   <div class="aauth"><b>Employee authorization for employer release</b><br>${ck(A.release)} I authorize HappyHearts to release my fitness assessment and work restrictions to the company named above. Detailed clinical findings and test reports require separate authorization unless otherwise legally required.<div class="asig" style="margin-top:4mm"><span>Employee signature / date</span></div></div></div>
-  <div class="anote">NOTE: This certificate does not cover conditions or diseases that will require procedure and examination for their detection and also those which are asymptomatic at the time of examination. Fitness certification is based only from the tests or procedures included in the medical package availed by the client; evaluated at the time of examination.</div></div>`;
+  <div class="anote">NOTE: This certificate does not cover conditions or diseases that will require procedure and examination for their detection and also those which are asymptomatic at the time of examination. Fitness certification is based only from the tests or procedures included in the medical package availed by the client; evaluated at the time of examination.</div>${D.blank ? '' : `<div class="eref">E-Ref. No. <b>${D.eref ? esc(D.eref) : 'given when sent, printed or downloaded'}</b></div>`}</div>`;
 }
 function sheetData(kind, n, v, doctor) {
   const d = doctor || S.me, c = cl(n.clinicId || v.clinicId);
@@ -565,7 +590,7 @@ function sheetData(kind, n, v, doctor) {
     mc: kind === 'mc' ? { ...clone(n.mc || {}), dx: mcDx(n) || '', rem: (n.mc || {}).rem || '' } : null,
     ref: kind === 'ref' ? { to: (n.ref || {}).to || '', hosp: (n.ref || {}).hosp || '', open: refOpen(n, v), dx: refDx(n) || '', why: (n.ref || {}).why || '', rem: (n.ref || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '', refNo: kind === 'ref' ? n.refNo || '' : '',
     ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null,
-    rxo: !!n.rxonly, eref: n.rxonly ? (n.eref || {})[kind] || '' : '' };
+    rxo: !!n.rxonly, eref: ['rx', 'lab', 'ape'].includes(kind) ? (n.eref || {})[kind] || '' : '' };
 }
 function fit(box) { const s = box.querySelector('.sheet'); if (!s) return; s.style.transform = ''; const w = s.offsetWidth, h = s.offsetHeight, k = Math.min(1, box.clientWidth / w); s.style.transform = `scale(${k})`; s.style.marginLeft = k < 1 ? '0' : ''; box.style.height = Math.ceil(h * k) + 'px'; }
 const apeBlank = () => { const c = cl(S.clinicId); return { kind: 'ape', blank: true, date: '', patient: {}, doctor: {}, clinic: { name: c.name, addr: c.addr, phone: c.phone }, ape: {}, vitals: {} }; };
@@ -962,11 +987,11 @@ const myPts = () => {
   <div class="mpbar"><select id="mpM" aria-label="Month"><option value="">Month</option>${MONTHS.map((x, i) => `<option value="${String(i + 1).padStart(2, '0')}"${M.m === String(i + 1).padStart(2, '0') ? ' selected' : ''}>${x}</option>`).join('')}</select><select id="mpY" aria-label="Year">${yrs.map(y => `<option${M.y === y ? ' selected' : ''}>${y}</option>`).join('')}</select><div style="flex:1"></div><input id="pq" placeholder="Or search one patient (surname or H26 number)" value="${esc(S.q)}" autocomplete="off" style="max-width:380px"></div>
   <div id="pres" class="mpres"></div>${body}
   ${M.m && M.list && (M.rxo || []).length ? `<div class="card rxocard"><h2>Rx only · ${MONTHS[+M.m - 1]} ${esc(M.y)} <small class="mute" style="font-family:Inter;font-weight:400">· ${M.rxo.length} paper${M.rxo.length === 1 ? '' : 's'}, not counted as patients</small></h2>${M.rxo.map(x => rxoRow(x).replace('<div class="tm">' + esc(x.time || '') + '</div>', '<div class="tm">' + esc(fdate(x.date).slice(0, 5)) + '<br><small class="mute">' + esc(x.time || '') + '</small></div>').replace('</small></div><div class="acts">', ((x.eref || {}).rx || (x.eref || {}).lab ? ' · E-Ref. ' + [(x.eref || {}).rx, (x.eref || {}).lab].filter(Boolean).map(esc).join(', ') : '') + '</small></div><div class="acts">')).join('')}</div>` : ''}
-  <div class="card"><h2>Verify a certificate, referral or Rx only</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper (MC-… certificate, RF-… referral, E-Ref. No. HH-… Rx only).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
+  <div class="card"><h2>Verify a paper from HappyHearts</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper: MC-… (medical certificate), RF-… (referral), HH-… (E-Ref. No. on a prescription, lab request or APE form).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
 };
 V.patients = () => isDoc() ? myPts() : `<div class="head"><div><h1>Patients</h1><div class="mute">Search by surname or H26 number</div></div><button class="btn pri" data-act="newpt" data-then="open">+ New patient</button></div>
 <div class="card"><input id="pq" placeholder="Search SURNAME, first name, or H26 number" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px"><div id="pres"><div class="empty">Type at least 2 letters of the surname.</div></div></div>
-<div class="card"><h2>Verify a certificate, referral or Rx only</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper (MC-… certificate, RF-… referral, E-Ref. No. HH-… Rx only).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
+<div class="card"><h2>Verify a paper from HappyHearts</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper: MC-… (medical certificate), RF-… (referral), HH-… (E-Ref. No. on a prescription, lab request or APE form).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
 V.patient = () => {
   const p = S.pt; if (!p) return V.patients();
   const vs = S.ptVisits.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
@@ -992,7 +1017,8 @@ V.consult = () => {
 const labHHState = () => { const q = S.labQ; return q && q.labRef ? `<div class="okn">The secretary sent this to HappyHearts reception on ${esc(fdate(q.labSentAt) + ' ' + String(q.labSentAt || '').slice(11))}. Lab results show in the Lab results tab once released.</div>` : '<small class="mute">Not sent to HappyHearts yet. The secretary does this when the patient confirms it will be done here.</small>'; };
 const qChip = x => !x ? '' : x === 'new' ? '<span class="chip warn">In print queue</span>' : '<span class="chip ok">Printed</span>';
 const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to print queue</span>' : '';
-const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button>${isDoc() ? '' : `<button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>`}${sentState(n, k)}</div><small class="mute">${label}</small>`;
+const dlState = (n, k) => (n.dl || {})[k] ? `<span class="chip ok">Downloaded ${esc(String(n.dl[k]).slice(11))}</span>` : '';
+const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button>${isDoc() ? `<button class="btn" data-act="dl-pdf" data-kind="${k}" title="For an online consult: download the PDF and send it to the patient (no printing needed)">⬇ Download PDF</button>` : `<button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>`}${sentState(n, k)}${dlState(n, k)}</div><small class="mute">${label}${isDoc() ? ' Online consult: use <b>Download PDF</b> and send it to the patient.' : ''}</small>`;
 const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
 const autoPlanBox = n => { const t = autoPlan(n); return `<div class="autoplan">${t ? `<pre>${esc(t)}</pre>` : '<span class="mute">Labs, medicines and the follow-up date appear here by themselves once you fill in the Lab &amp; imaging and Prescription tabs.</span>'}</div>`; };
 const gb = b => (b / 1073741824).toFixed(b < 1073741824 ? 2 : 1) + ' GB';
@@ -1134,7 +1160,7 @@ const refFill = (tpl, v) => String(tpl || REF_OPEN).replace(/\{name\}/g, (v.pful
 const refOpen = (n, v) => (n.ref && n.ref.open != null) ? n.ref.open : refFill(S.me && S.me.refOpen, v);
 const refDx = n => n.ref && n.ref.dx != null ? n.ref.dx : n.a;
 P.ref = n => { const r = n.ref || {}, v = S.visit;
-  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Referral letter</h2>${n.refNo ? `<span class="chip ok">No. ${esc(n.refNo)}</span>` : '<span class="chip">Number given when sent or printed</span>'}</div>
+  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Referral letter</h2>${n.refNo ? `<span class="chip ok">No. ${esc(n.refNo)}</span>` : '<span class="chip">Number given when sent, printed or downloaded</span>'}</div>
   <label class="f">Refer to<input data-rf="to" value="${esc(r.to)}" placeholder="e.g. Dr. Jose Ramos · ENT – Head and Neck Surgery"></label>
   <label class="f" style="margin-top:10px">Hospital / clinic (optional)<input data-rf="hosp" value="${esc(r.hosp)}" placeholder="e.g. Batangas Medical Center"></label>
   <label class="f" style="margin-top:10px">Opening text (you can edit this)<textarea data-rf="open" style="min-height:70px">${esc(refOpen(n, v))}</textarea></label>
@@ -1144,7 +1170,7 @@ P.ref = n => { const r = n.ref || {}, v = S.visit;
   <label class="f" style="margin-top:10px">Remarks (optional)<textarea data-rf="rem" placeholder="e.g. medicines given, results attached">${esc(r.rem)}</textarea></label>
   ${sendBar('ref', n, 'Same design as the Rx and the medical certificate. The patient number is not printed.')}</div>${prevCard('ref', n, 'Letter preview')}</div>`; };
 P.mc = n => { if ((S.mcMode || ((n.ref || {}).why && !(n.mc || {}).rem ? 'ref' : 'mc')) === 'ref') return P.ref(n); const m = n.mc || {}, f = m.fit || {}, ckb = (k, l) => `<label class="ck"><input type="checkbox" data-mcck="${k}"${f[k] ? ' checked' : ''}> ${l}</label>`;
-  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Medical certificate</h2>${n.mcNo ? `<span class="chip ok">No. ${esc(n.mcNo)}</span>` : '<span class="chip">Number given when sent or printed</span>'}</div>
+  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Medical certificate</h2>${n.mcNo ? `<span class="chip ok">No. ${esc(n.mcNo)}</span>` : '<span class="chip">Number given when sent, printed or downloaded</span>'}</div>
   <label class="f">Seen due to<input data-mc="due" value="${esc(m.due)}" placeholder="e.g. fever and cough for 2 days / annual check-up"></label>
   <label class="f" style="margin-top:10px">Diagnosis ${m.dx == null ? '<span class="chip ok" style="align-self:start">Linked to SOAP assessment</span>' : '<span class="acts"><span class="chip warn">Edited for this certificate</span><button class="btn sm ghost" data-act="mc-relink">Use SOAP diagnosis again</button></span>'}<textarea data-mc="dx">${esc(mcDx(n))}</textarea></label>
   <label class="f" style="margin-top:10px">Remarks / recommendations<textarea data-mc="rem" placeholder="Optional. Each line prints on its own ruled line; blank lines stay for handwriting.">${esc(m.rem)}</textarea></label>
@@ -1377,7 +1403,7 @@ async function exportCsv() {
     (out.patients || []).sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first)).map(p => [p.no, p.last, p.first, p.mid, p.sex, p.bday, p.contact, p.addr, p.allergies, p.created]));
   const vs = [['Date', 'Time', 'Patient No.', 'Patient', 'Doctor', 'Status', 'Own EMR', 'BP', 'HR', 'RR', 'Temp', 'O2 sat', 'Weight', 'Diagnosis', 'Medicines', 'Lab & imaging requested', 'Plan', 'Follow-up', 'Med cert / referral / E-Ref no.']].concat(
     (out.visits || []).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).map(v => { const n = notes[v.id] || {}, vt = { ...(v.vitals || {}), ...(n.vitals || {}) };
-      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), [autoPlan(n), n.p || ''].filter(Boolean).join('\n'), n.fu || '', [n.mcNo, n.refNo].filter(Boolean).join(' ')]; }));
+      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), [autoPlan(n), n.p || ''].filter(Boolean).join('\n'), n.fu || '', [n.mcNo, n.refNo, ...['rx', 'lab', 'ape'].map(k => (n.eref || {})[k])].filter(Boolean).join(' ')]; }));
   (out.notes || []).filter(n => n.rxonly && !rxoEmpty(n)).sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || ''))).forEach(n => vs.push([n.date, n.time, '', rxoNameOf(n.who), (staffById(n.doctorId) || {}).name || '', n.void ? 'Rx only (voided)' : 'Rx only', '', '', '', '', '', '', '', '', rxoItems(n, 'rx'), rxoItems(n, 'lab'), (n.who || {}).note ? 'For: ' + n.who.note : '', '', ['rx', 'lab'].map(k => (n.eref || {})[k]).filter(Boolean).join(' ')]));
   saveFile('happyhearts-patients-' + today() + '.csv', csv(pts), 'text/csv');
   setTimeout(() => saveFile('happyhearts-visits-' + today() + '.csv', csv(vs), 'text/csv'), 600);
@@ -1507,13 +1533,8 @@ function touch() { const n = S.note; if (!n) return; clearTimeout(saveT); saveT 
 function saveNote() { clearTimeout(saveT); const n = S.note; if (!n) return; if (n.rxonly && n._new && rxoEmpty(n)) return; const data = clone(n); delete data.id; delete data._new; data.pname = S.visit.pname; data.pno = S.visit.pno || ''; data.updated = stamp(); delete data._fuKey; db.set('notes', n.id, data, false).catch(fail); delete n._new; if (S.visit && !n.rxonly) syncFollowup(n, S.visit); }
 function sendQ(k) {
   const n = S.note, v = S.visit;
-  if (n.rxonly) { const er = rxoMissing(n, k); if (er) return toast(er); ensureEref(n, k); }
-  if (k === 'rx' && !(n.rx || []).some(r => String(r.g || '').trim() && !isS2(r.g))) return toast('Add at least one medicine first');
-  if (k === 'lab' && !(n.labs || []).length && !n.labOther) return toast('Tick at least one test first');
-  if (k === 'ref' && !String((n.ref || {}).to || '').trim() && !String((n.ref || {}).why || '').trim()) return toast('Type who you are referring to and the reason');
-  if (k === 'mc') ensureMcNo(n, v);
-  if (k === 'ref') ensureRefNo(n, v);
-  if (k === 'rx') { (n.rx || []).forEach(keepMed); useMeds(n.rx); }
+  const er = docReady(n, k); if (er) return toast(er);
+  numberFor(n, k);
   const D = sheetData(k, n, v), qid = (n.qids || {})[k];
   const go = existing => {
     const id = existing && existing.status === 'new' ? existing.id : db.newId('queue');
@@ -1850,7 +1871,8 @@ document.addEventListener('click', e => {
         if (live && live.status === 'removed') { toast('Saved your notes. The secretary had deleted this entry, so it stays off the list. Ask her if it was a mistake.', 8000); return; }
         vv.status = 'done'; return db.set('visits', vv.id, { status: 'done', finished: stamp() }).then(() => toast('Consult finished'));
       }).catch(fail); break; }
-    case 'preview-here': if (n && n.rxonly) { const er = rxoMissing(n, t.dataset.kind); if (er) { toast(er); break; } ensureEref(n, t.dataset.kind); } if (t.dataset.kind === 'mc') ensureMcNo(n, S.visit); if (t.dataset.kind === 'ref' && !(n && n.rxonly)) ensureRefNo(n, S.visit); preview(sheetData(t.dataset.kind, n, S.visit)); render(); break;
+    case 'dl-pdf': dlPdf(t.dataset.kind, t); break;
+    case 'preview-here': if (n && isDoc()) { const er = docReady(n, t.dataset.kind); if (er) { toast(er); break; } numberFor(n, t.dataset.kind); } preview(sheetData(t.dataset.kind, n, S.visit)); render(); break;
     case 'reprint-old': { const x = S.hist.find(h => h.id === t.dataset.vid); preview(sheetData(t.dataset.kind, x, S.visit)); break; }
     case 'qprint': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (q) preview(q.sheet, q.id); break; }
     case 'qf': S.qf = t.dataset.f; render(); break;
@@ -1889,7 +1911,7 @@ document.addEventListener('click', e => {
         db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Referral letter for <b>${esc(x.pname)}</b>${x.pno ? ' (' + esc(x.pno) + ')' : ''}, dated ${esc(fdate(x.date))}, by ${esc(x.doctor)}.${x.to || x.hosp ? '<br>To: ' + esc([x.to, x.hosp].filter(Boolean).join(', ')) : ''}${x.dx ? '<br>Diagnosis: ' + esc(x.dx) : ''}${x.why ? '<br>Reason: ' + esc(x.why) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No referral with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
       if (/^HH-/.test(no)) {
         if (!erefValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts E-Ref. No. Check each letter, or the paper may be fake.</div>'; break; }
-        db.get('certs', no).then(x => { out.innerHTML = !x ? '<div class="alert">No paper with this E-Ref. No. was issued by HappyHearts.</div>' : x.void ? `<div class="alert"><b>VOIDED.</b> This E-Ref. No. was cancelled by ${esc(x.doctor)} on ${esc(fdate(String(x.voidAt || '').slice(0, 10)))}. The paper must not be honored.</div>` : `<div class="okn"><b>Genuine.</b> ${x.kind === 'rxo-lab' ? 'Lab request' : 'Prescription'} (Rx only) for <b>${esc(x.pname)}</b>${x.page ? ', ' + esc(x.page) + ' yrs' : ''}${x.psex ? ' / ' + esc(x.psex) : ''}, dated ${esc(fdate(x.date))}, by ${esc(x.doctor)}.<br>${x.kind === 'rxo-lab' ? 'Tests' : 'Medicines'}: ${esc(x.items || '–')}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>`; }).catch(fail); break; }
+        db.get('certs', no).then(x => { out.innerHTML = !x ? '<div class="alert">No paper with this E-Ref. No. was issued by HappyHearts.</div>' : x.void ? `<div class="alert"><b>VOIDED.</b> This E-Ref. No. was cancelled by ${esc(x.doctor)} on ${esc(fdate(String(x.voidAt || '').slice(0, 10)))}. The paper must not be honored.</div>` : `<div class="okn"><b>Genuine.</b> ${/lab$/.test(x.kind) ? 'Lab request' : /ape$/.test(x.kind) ? 'APE / medical exam form' : 'Prescription'}${x.rxo ? ' (Rx only)' : ''} for <b>${esc(x.pname)}</b>${x.pno ? ' (' + esc(x.pno) + ')' : ''}${x.page ? ', ' + esc(x.page) + ' yrs' : ''}${x.psex ? ' / ' + esc(x.psex) : ''}, dated ${esc(fdate(x.date))}, by ${esc(x.doctor)}.<br>${/lab$/.test(x.kind) ? 'Tests' : /ape$/.test(x.kind) ? 'Result' : 'Medicines'}: ${esc(x.items || '–')}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>`; }).catch(fail); break; }
       if (!mcNoValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts certificate number. Check each letter, or the certificate may be fake.</div>'; break; }
       db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Issued to <b>${esc(x.pname)}</b> (${esc(x.pno)}) on ${esc(fdate(x.date))} by ${esc(x.doctor)}.${x.rec ? '<br>Recommendation: ' + esc(x.rec) : ''}${x.purpose ? '<br>Purpose: ' + esc(x.purpose) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No certificate with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
     case 'do-print': {
