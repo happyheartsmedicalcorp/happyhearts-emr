@@ -1520,7 +1520,7 @@ async function savePt(id, then) {
 async function openPatient(p) {
   S.pt = p; S.view = 'patient'; S.ptVisits = []; render();
   const f = [['pid', '==', p.id]]; if (isDoc()) f.push(['doctorId', '==', S.me.id]);
-  S.ptVisits = await db.find('visits', f).catch(() => []); if (S.view === 'patient') render();
+  S.ptVisits = (await db.find('visits', f).catch(() => [])).filter(v => v.status !== 'removed'); if (S.view === 'patient') render();   /* entries deleted at reception are not visits */
 }
 function addToday() {
   const p = S.sel, did = $('#ciDoc').value;
