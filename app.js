@@ -1452,9 +1452,32 @@ function ptForm(p, then) {
   return `<h2>${p.id ? 'Edit patient' : 'New patient'}</h2><div class="fg" style="margin-top:14px">
   <label class="f">Surname *<input id="pf_last" value="${esc(p.last)}"></label><label class="f">First name *<input id="pf_first" value="${esc(p.first)}"></label><label class="f">Middle name<input id="pf_mid" value="${esc(p.mid)}"></label>
   <label class="f">Sex *<select id="pf_sex"><option value="">–</option><option value="M"${p.sex === 'M' ? ' selected' : ''}>Male</option><option value="F"${p.sex === 'F' ? ' selected' : ''}>Female</option></select></label><label class="f">Birthday *<input id="pf_bday" type="date" value="${esc(p.bday)}"></label><label class="f">Contact no.<input id="pf_contact" value="${esc(p.contact)}" inputmode="tel"></label></div>
+  ${p.id && isAdmin() ? `<label class="f" style="margin-top:10px">Patient No. <small class="mute">(admin only: correct a wrong H number; checked with HappyHearts Main)</small><input id="pf_no" value="${esc(p.no || '')}" placeholder="H26-123" style="max-width:200px;text-transform:uppercase"></label>` : ''}
   <label class="f" style="margin-top:10px">Address<input id="pf_addr" value="${esc(p.addr)}"></label><label class="f" style="margin-top:10px">Allergies<input id="pf_all" value="${esc(p.allergies)}" placeholder="Leave blank if none"></label>
   <p class="mute" style="font-size:13px">${p.id ? '' : 'The patient number (H26-…) comes from HappyHearts Main: a returning patient keeps their number. '}By saving, the patient agrees to the clinic keeping these records under the Data Privacy Act.</p><div id="pf_err" class="alert" hidden></div>
   <div class="acts"><button class="btn pri" data-act="save-pt" data-pid="${p.id || ''}" data-then="${then || ''}">Save</button><button class="btn" data-act="close">Cancel</button></div>`;
+}
+/* admin: correct a patient's H number (e.g. HappyHearts Main gave a second number by mistake). Main must know the number as this same person.
+   The patient, their visits, follow-ups and (for the admin doctor) notes move to the right number; a record already using it is joined. */
+async function changePno(id, old, newNo, data, showErr) {
+  if (!/^H\d{2}-\d+$/.test(newNo)) { showErr('Patient No. must look like H26-123.'); return false; }
+  let hit = null;
+  try { hit = ((await main('find', { no: newNo })) || [])[0] || null; } catch (e) { showErr('Could not check with HappyHearts Main: ' + errText(e)); return false; }
+  if (!hit) { showErr(newNo + ' is not a patient number in HappyHearts Main. Check the number.'); return false; }
+  const same = nkey(hit.name).indexOf(nkey(data.last + data.first)) === 0 || nkey(data.last + data.first).indexOf(nkey(hit.name)) === 0;
+  const bdOk = !hit.birthday || !data.bday || hit.birthday === data.bday;
+  const msg = `Change ${pname(data)} from ${old.no || 'no number'} to ${newNo}?\n\nIn HappyHearts Main, ${newNo} is ${hit.name}${hit.birthday ? ', born ' + fdate(hit.birthday) : ''}.` + (same && bdOk ? '' : '\n\nWARNING: the name or birthday is different. Continue only if this is surely the same person.') + '\n\nThe visits and results here will follow the new number.';
+  if (!confirm(msg)) return false;
+  await busy((async () => {
+    await db.set('patients', id, { no: newNo, pending: false, oldNo: old.no || '', noChangedBy: S.me.name, noChangedAt: stamp() });
+    for (const col of ['visits', 'followups']) for (const x of await db.find(col, [['pid', '==', id]]).catch(() => [])) await db.set(col, x.id, { pno: newNo }).catch(() => {});
+    if (isDoc()) for (const x of await db.find('notes', isAdmin() ? [['pid', '==', id]] : [['doctorId', '==', S.me.id], ['pid', '==', id]]).catch(() => [])) await db.set('notes', x.id, { pno: newNo }).catch(() => {});
+    if (S.pt && S.pt.id === id) S.pt.no = newNo;
+    (S.ptVisits || []).forEach(v => { v.pno = newNo; });
+  })());
+  toast(pname(data) + ' is now ' + newNo + '. Results under ' + newNo + ' will show here.', 6000);
+  setTimeout(fixDupPatients, 500);   /* another record here with the same number: joined */
+  return true;
 }
 let pv = null;
 function preview(D, qid) { pv = { D, qid, size: D.kind === 'ape' ? 'A4' : 'A5' }; drawPv(); }
@@ -1479,7 +1502,11 @@ async function savePt(id, then) {
   const showErr = m => { err.hidden = false; err.textContent = m; };
   if (!g('last') || !g('first') || !g('sex') || !g('bday')) return showErr('Please fill in surname, first name, sex and birthday.');
   const data = { last: g('last'), first: g('first'), mid: g('mid'), sex: g('sex'), bday: g('bday'), contact: g('contact'), addr: g('addr'), allergies: g('all'), key: nkey(g('last') + g('first')) };
-  if (id) { db.set('patients', id, data).catch(fail); if (S.pt && S.pt.id === id) Object.assign(S.pt, data); closeModal(); render(); return; }
+  if (id) {
+    const noEl = $('#pf_no'), newNo = noEl ? noEl.value.trim().toUpperCase().replace(/\s/g, '') : '', old = S.pt && S.pt.id === id ? S.pt : await db.get('patients', id).catch(() => null);
+    if (noEl && newNo && old && newNo !== (old.no || '')) { const ok = await changePno(id, old, newNo, data, showErr); if (!ok) return; }
+    db.set('patients', id, data).catch(fail); if (S.pt && S.pt.id === id) Object.assign(S.pt, data); closeModal(); render(); return;
+  }
   const same = await db.find('patients', [['key', '==', data.key], ['bday', '==', data.bday]], 1).catch(() => []);
   if (same.length && !err.dataset.ok) { err.dataset.ok = '1'; return showErr(`${pname(same[0])} (${same[0].no || 'number pending'}) has the same name and birthday. Click Save again only if this is a different person.`); }
   const nid = db.newId('patients'), p = { ...data, no: '', pending: true, created: stamp(), by: S.me.name };
