@@ -55,6 +55,8 @@ function autoPlan(x) {
   if (x.fu) L.push('Advised follow-up on ' + fdate(x.fu) + '.');
   return L.join('\n');
 }
+/* every paper: the HappyHearts name printed faintly under the doctor's e-signature (anti-fraud) */
+const HH_NAME = 'data:image/png;base64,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';
 const KIND = { rx: 'Prescription', lab: 'Lab & imaging request', mc: 'Medical certificate', ref: 'Referral letter', ape: 'APE / medical exam form' };
 const REF_OPEN = 'Respectfully referring {name}, {age} years old, presently a resident of {address}, for your expert evaluation and management.';
 /* Annual / pre-employment physical exam (HappyHearts Company APE form) */
@@ -411,11 +413,11 @@ function sheetHtml(D, size) {
   const aj = adjFor(D);
   return `<div class="sheet ${size} k-${D.kind} adj-m-${aj.m || 'normal'} adj-n-${aj.n || 'normal'}"><img class="wm" src="${LOGO}" alt="">
   <div class="sh"><img src="${LOGO}" alt="HappyHearts Medical and Diagnostics Center"><div class="shl"><div>${esc(k0.addr || '')}</div><div>Contact No.: <b>${esc(k0.phone || '')}</b></div></div></div>
-  <div class="sp"><div><b>Name:</b> <span>${esc(p.name)}</span></div><div><b>Date:</b> ${esc(fdate(D.date))}</div><div><b>Address:</b> <span>${esc(p.addr || '')}</span></div><div><b>Age/Sex:</b> ${age(p.bday)} / ${esc(p.sex)}</div></div>
+  <div class="sp"><div><b>Name:</b> <span>${esc(p.name)}</span></div><div><b>Date:</b> ${esc(fdate(D.date))}</div><div><b>Address:</b> <span>${esc(p.addr || '')}</span></div><div><b>Age/Sex:</b> ${p.age != null && p.age !== '' ? esc(p.age) : age(p.bday)} / ${esc(p.sex)}</div></div>
   ${title}<div class="sbody">${body}</div>
-  <div class="sf2${D.kind === 'mc' ? ' mcf' : ''}">${D.kind === 'mc' ? `<div class="sfl">${left}</div>` : ''}<div class="sgi">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:11mm"></div>'}<div class="sgl"></div></div>
+  <div class="sf2${D.kind === 'mc' ? ' mcf' : ''}">${D.kind === 'mc' ? `<div class="sfl">${left}</div>` : ''}<div class="sgi"><img class="sgw" src="${HH_NAME}" alt="">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:11mm"></div>'}<div class="sgl"></div></div>
   ${D.kind === 'mc' ? '' : `<div class="sfu">${left}</div>`}<div class="sgnm"><b>${esc(d.name)}${(D.kind === 'rx' || D.kind === 'mc' || D.kind === 'ref') && d.titles ? ', ' + esc(d.titles) : ''}</b></div>${D.kind === 'mc' ? '' : '<div></div>'}<div class="sgd">${esc(d.spec || '')}${d.sub ? ' · ' + esc(d.sub) : ''}<br>PRC Lic. No. ${ln(d.prc)}${d.ptr ? `<br>PTR No. ${esc(d.ptr)}` : ''}${d.s2 ? `<br>S2 No. ${esc(d.s2)}` : ''}</div></div>
-  ${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent or printed'}</b></span></div>` : ''}</div>`;
+  ${D.rxo ? `<div class="eref">E-Ref. No. <b>${D.eref ? esc(D.eref) : 'given when sent or printed'}</b></div>` : ''}${D.kind === 'ref' ? `<div class="vfy"><span>Referral No. <b>${D.refNo ? esc(D.refNo) : 'given when sent or printed'}</b></span></div>` : ''}${D.kind === 'mc' ? `<div class="vfy"><span>Certificate No. <b>${D.mcNo ? esc(D.mcNo) : 'given when sent or printed'}</b></span></div>` : ''}</div>`;
 }
 const mcDx = n => n.mc && n.mc.dx != null ? n.mc.dx : n.a;
 /* medical certificate numbers: MC-26-XXXXXC (random, last letter is a check letter) kept in a register so a certificate can be verified */
@@ -429,6 +431,87 @@ function ensureMcNo(n, v) {
   const rec = [f.work && 'Fit to work', f.cls && 'May return to class', f.fitOn && 'Physically fit for ' + (f.fitFor || ''), f.restOn && 'Rest for ' + (f.rest || '') + ' day(s)', f.refOn && 'Referred to ' + (f.ref || '')].filter(Boolean).join('; ');
   db.set('certs', n.mcNo, { no: n.mcNo, pid: v.pid, pno: v.pno || '', pname: v.pname, date: n.date || v.date, doctorId: S.me.id, doctor: S.me.name, purpose: m.purpose || '', rec, issued: n.mcIssued || stamp(), updated: stamp() }, false).catch(fail);
   n.mcIssued = n.mcIssued || stamp(); saveNote();
+}
+/* ---------- Rx only: a prescription or lab request for someone who is not a clinic visit (e.g. a doctor's relative).
+   Not a visit, not sent to HappyHearts Main or the Lab, no patient number, not counted. Saved with the doctor's own notes (notes, rxonly: true).
+   Every paper sent or printed gets an E-Ref. No. (HH-R26-XXXXXX Rx, HH-L26-XXXXXX lab; last letter is a check letter), kept in the certificate
+   register so the clinic can verify it (Patients › Verify). ---------- */
+function newEref(k) { const r = crypto.getRandomValues(new Uint8Array(5)); const b = 'HH-' + (k === 'lab' ? 'L' : 'R') + today().slice(2, 4) + '-' + Array.from(r, x => CA[x % CA.length]).join(''); return b + mcCheck(b); }
+const erefValid = s => /^HH-[RL]\d{2}-[2-9A-HJ-NP-Z]{6}$/.test(s) && mcCheck(s.slice(0, -1)) === s.slice(-1);
+const rxoWho = () => ({ last: '', first: '', mid: '', age: '', sex: '', addr: '', note: '' });
+const rxoNameOf = w => w && (String(w.last || '').trim() || String(w.first || '').trim()) ? pname(w) : '';
+const rxoEmpty = n => !rxoNameOf(n.who) && !(n.rx || []).some(r => String(r.g || '').trim()) && !(n.labs || []).length && !n.labOther;
+const rxoItems = (n, k) => k === 'lab' ? (n.labs || []).concat(n.labOther ? [n.labOther] : []).join(', ') : (n.rx || []).filter(r => String(r.g || '').trim()).map(r => [r.g, r.f, r.q ? '#' + r.q : ''].filter(Boolean).join(' ')).join('; ');
+function rxoVisit(n) { const w = n.who || {}; return { id: n.id, rxo: true, pid: '', pno: '', pname: rxoNameOf(w), pfull: [w.first, w.mid, w.last].filter(x => String(x || '').trim()).join(' '), psex: w.sex || '', pbday: '', page: w.age || '', paddr: w.addr || '', clinicId: n.clinicId, date: n.date, time: n.time, status: 'in', doctorId: n.doctorId }; }
+function rxoMissing(n, k) {
+  const w = n.who || {};
+  if (!String(w.last || '').trim() || !String(w.first || '').trim()) return 'Type the surname and first name under "For whom" first';
+  if (k === 'rx' && !(n.rx || []).some(r => String(r.g || '').trim() && !isS2(r.g))) return 'Add at least one medicine first';
+  if (k === 'lab' && !(n.labs || []).length && !n.labOther) return 'Tick at least one test first';
+  if (n.void) return 'This Rx only was voided. Use "Copy as new" instead.';
+  return '';
+}
+function ensureEref(n, k) {
+  n.eref = n.eref || {}; n.erefAt = n.erefAt || {};
+  if (!n.eref[k]) { n.eref[k] = newEref(k); n.erefAt[k] = stamp(); }
+  const no = n.eref[k], w = n.who || {};
+  db.set('certs', no, { no, kind: k === 'lab' ? 'rxo-lab' : 'rxo-rx', rxo: true, noteId: n.id, pid: '', pno: '', pname: rxoNameOf(w), page: w.age || '', psex: w.sex || '', date: n.date, doctorId: S.me.id, doctor: S.me.name, items: rxoItems(n, k), issued: n.erefAt[k], updated: stamp(), void: false }, false).catch(fail);
+  saveNote();
+}
+function rxoEdit(n) {
+  n.who = { ...rxoWho(), ...(n.who || {}) };
+  S.rxo = true; S.vid = n.id; S.hv = null; S.tab = S.rxoKeepTab ? 'lab' : 'rx'; S.rxoKeepTab = false; S.rxOff = {}; S.rxCopyHide = n.id; S.newMeds = new Set(); S.mcMode = '';
+  S.labQ = null; S.labRes = null; S.scans = []; S.pat = null; S.note = n; S.hist = [n]; S.visit = rxoVisit(n); S.view = 'consult';
+  sub('labq', null); sub('scans', null); render(); scrollTo(0, 0); rxoLoadAll();
+}
+function rxoNew(src) {
+  if (!isDoc()) return;
+  if (S.view === 'consult') saveNote();
+  const n = { id: db.newId('notes'), rxonly: true, pid: '', pno: '', doctorId: S.me.id, clinicId: S.clinicId, date: today(), time: hm(), who: src ? { ...rxoWho(), ...clone(src.who || {}) } : rxoWho(),
+    rx: src ? clone((src.rx || []).filter(r => String(r.g || '').trim())) : [], rxNote: src ? src.rxNote || '' : '', fu: '', labs: src ? clone(src.labs || []) : [], labOther: src ? src.labOther || '' : '', sent: {}, eref: {}, erefAt: {}, _new: true };
+  if (src) S.rxoKeepTab = !(n.rx || []).length && !!((n.labs || []).length || n.labOther);
+  rxoEdit(n); if (src) { saveNote(); toast('Copied. A new E-Ref. No. is given when you send or print.'); }
+}
+async function rxoOpen(id) {
+  if (S.view === 'consult') saveNote();
+  try { const n = await db.get('notes', id); if (!n || !n.rxonly) return toast('Not found'); n.id = n.id || id; S.rxoKeepTab = !(n.rx || []).some(r => r.g) && !!((n.labs || []).length || n.labOther); rxoEdit(n); } catch (e) { fail(e); }
+}
+async function rxoLoadAll() {
+  try { S.rxoAll = (await db.find('notes', [['doctorId', '==', S.me.id], ['rxonly', '==', true]])).sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || ''))); } catch (e) { S.rxoAll = []; }
+  const ae = document.activeElement;
+  if (S.view === 'consult' && S.rxo && S.note && !rxoNameOf(S.note.who) && !(ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) render();
+}
+function rxoVoid() {
+  const n = S.note; if (!n || !n.rxonly) return;
+  if (!confirm('Void this Rx only?\n\nIts E-Ref. No. will show as VOIDED when someone verifies it. Use this when the paper was printed by mistake or must not be used.')) return;
+  n.void = true; n.voidAt = stamp(); saveNote();
+  Object.values(n.eref || {}).forEach(no => db.set('certs', no, { void: true, voidAt: n.voidAt, doctorId: S.me.id }).catch(fail));
+  toast('Voided'); render();
+}
+const rxoBar = (k, n) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}"${n.void ? ' disabled' : ''}>${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button><button class="btn" data-act="preview-here" data-kind="${k}"${n.void ? ' disabled' : ''}>Print / PDF now</button>${sentState(n, k)}</div><small class="mute">${(n.eref || {})[k] ? 'E-Ref. No. <b>' + esc(n.eref[k]) + '</b>. ' : 'The E-Ref. No. is given when you send or print. '}Saved under My patients › Rx only.</small>`;
+function rxoView() {
+  const v = S.visit, n = S.note, w = n.who || {};
+  const iv = (k, l, ph, more) => `<label class="f">${l}<input data-rw="${k}" value="${esc(w[k])}" placeholder="${ph || ''}" autocomplete="off"${more || ''}></label>`;
+  const seen = new Set(), prev = (S.rxoAll || []).filter(x => x.id !== n.id && rxoNameOf(x.who)).filter(x => { const key = rxoNameOf(x.who).toUpperCase(); return !seen.has(key) && seen.add(key); });
+  const pick = prev.length ? `<select data-act-sel="rxo-pick" class="rxopick" aria-label="Pick someone you wrote for before"><option value="">Pick someone you wrote for before (${prev.length})</option>${prev.map(x => `<option value="${esc(x.id)}">${esc(rxoNameOf(x.who))}${x.who.note ? ' (' + esc(x.who.note) + ')' : ''}</option>`).join('')}</select>` : '';
+  const head = `<div class="head"><div><h1>Rx only</h1><div class="mute">${esc(short(S.me))} · ${esc(fdate(n.date))} · <b class="rxowarn">not a visit · not sent to HappyHearts Main or the Lab · no patient number · not counted</b></div></div><div class="acts">${Object.keys(n.eref || {}).length && !n.void ? '<button class="btn ghost" data-act="rxo-void" style="color:var(--red)">Void</button>' : ''}<button class="btn" data-act="rxo-copy" data-id="${esc(n.id)}">Copy as new</button><button class="btn pri" data-act="close-consult">Save &amp; close</button></div></div>`;
+  const who = `<div class="card rxowho"><div class="head" style="margin:0 0 8px"><h2 style="margin:0">For whom</h2>${pick}</div>
+  <div class="rxog">${iv('last', 'Surname', 'e.g. DELA CRUZ')}${iv('first', 'First name', '')}${iv('mid', 'Middle name', 'optional')}${iv('age', 'Age', 'e.g. 72', ' inputmode="numeric" maxlength="3"')}<label class="f">Sex<select data-rw="sex"><option value="">–</option><option value="F"${w.sex === 'F' ? ' selected' : ''}>F</option><option value="M"${w.sex === 'M' ? ' selected' : ''}>M</option></select></label></div>
+  <div class="rxog2">${iv('addr', 'Address (prints on the paper)', 'optional')}${iv('note', 'Note for you only (does not print)', 'e.g. Mother')}</div></div>`;
+  const T = [['rx', 'Prescription', (n.rx || []).filter(r => String(r.g || '').trim()).length, 'med'], ['lab', 'Lab request', (n.labs || []).length + (n.labOther ? 1 : 0), 'test']];
+  const tabs = `<div class="st">${T.map(([k, l, c, u]) => `<button data-act="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}${c ? ` <span class="mute" style="font-weight:400">· ${c} ${u}${c === 1 ? '' : 's'}</span>` : ''}</button>`).join('')}</div>`;
+  return head + (n.void ? `<div class="alert">Voided on ${esc(fdate(String(n.voidAt || '').slice(0, 10)))}. Its E-Ref. No. shows as voided when verified. Use <b>Copy as new</b> to write it again.</div>` : '') + who + tabs + (S.tab === 'lab' ? P.lab(n, v) : P.rx(n, v));
+}
+const rxoRow = x => { const w = x.who || {};
+  return `<div class="prow"><div class="tm">${esc(x.time || '')}</div><div class="who"><b>${esc(rxoNameOf(w) || '(no name)')} <span class="chip rxochip">Rx only</span>${x.void ? ' <span class="chip rxochip">Voided</span>' : ''}</b><small class="mute">${[[w.age, w.sex].filter(Boolean).join(' / '), w.note, rxoItems(x, 'rx'), (x.labs || []).length || x.labOther ? 'Lab: ' + rxoItems(x, 'lab') : ''].filter(Boolean).map(esc).join(' · ')}</small></div><div class="acts"><button class="btn sm" data-act="rxo-open" data-id="${esc(x.id)}">Open / reprint</button><button class="btn sm" data-act="rxo-copy" data-id="${esc(x.id)}">Copy as new</button></div></div>`; };
+/* referral letter numbers: RF-26-XXXXXC, kept in the same register so a referral can be verified */
+function newRefNo() { const r = crypto.getRandomValues(new Uint8Array(5)); const b = 'RF-' + today().slice(2, 4) + '-' + Array.from(r, x => CA[x % CA.length]).join(''); return b + mcCheck(b); }
+const refNoValid = s => /^RF-\d{2}-[2-9A-HJ-NP-Z]{6}$/.test(s) && mcCheck(s.slice(0, -1)) === s.slice(-1);
+function ensureRefNo(n, v) {
+  if (!n.refNo) { n.refNo = newRefNo(); n.refIssued = stamp(); }
+  const r = n.ref || {};
+  db.set('certs', n.refNo, { no: n.refNo, kind: 'ref', pid: v.pid, pno: v.pno || '', pname: v.pname, date: n.date || v.date, doctorId: S.me.id, doctor: S.me.name, to: r.to || '', hosp: r.hosp || '', dx: refDx(n) || '', why: r.why || '', issued: n.refIssued || stamp(), updated: stamp() }, false).catch(fail);
+  saveNote();
 }
 /* APE / pre-employment form: one A4 page, same HappyHearts header, doctor's details at the signature */
 function apeSheet(D) {
@@ -467,21 +550,22 @@ function apeSheet(D) {
   <div class="aln">I hereby certify that I have examined the above named individual and found him/her to be physically and medically <b>${A.cls === 'D' ? 'UNFIT' : A.cls ? 'FIT' : 'FIT / UNFIT'}</b> for employment:</div>
   <div class="acl">${APE_CLASS.map(([k, t]) => `<div>${rd(A.cls === k)} <b>CLASS ${k}</b> ${t}</div>`).join('')}</div>
   <div class="aln"><span class="al">Recommendations / treatment / referral:</span> ${br(A.recom)}${W(1)}</div>
-  <div class="aft"><div class="asg">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:9mm"></div>'}<div class="sgl"></div><b>${d.name ? esc(d.name) : '&nbsp;'}</b><br>Examining physician · PRC Lic. No. ${d.prc ? esc(d.prc) : '__________'} · Date: ${D.date ? esc(fdate(D.date)) : '__________'}</div>
+  <div class="aft"><div class="asg"><img class="sgw" src="${HH_NAME}" alt="">${d.sig ? `<img src="${d.sig}" alt="">` : '<div style="height:9mm"></div>'}<div class="sgl"></div><b>${d.name ? esc(d.name) : '&nbsp;'}</b><br>Examining physician · PRC Lic. No. ${d.prc ? esc(d.prc) : '__________'} · Date: ${D.date ? esc(fdate(D.date)) : '__________'}</div>
   <div class="aauth"><b>Employee authorization for employer release</b><br>${ck(A.release)} I authorize HappyHearts to release my fitness assessment and work restrictions to the company named above. Detailed clinical findings and test reports require separate authorization unless otherwise legally required.<div class="asig" style="margin-top:4mm"><span>Employee signature / date</span></div></div></div>
   <div class="anote">NOTE: This certificate does not cover conditions or diseases that will require procedure and examination for their detection and also those which are asymptomatic at the time of examination. Fitness certification is based only from the tests or procedures included in the medical package availed by the client; evaluated at the time of examination.</div></div>`;
 }
 function sheetData(kind, n, v, doctor) {
   const d = doctor || S.me, c = cl(n.clinicId || v.clinicId);
   return { kind, date: n.date || v.date,
-    patient: { name: v.pname, full: v.pfull || v.pname, no: v.pno || '', sex: v.psex, bday: v.pbday, addr: v.paddr || '', ...(S.pat && S.pat.id === v.pid ? { last: S.pat.last, first: S.pat.first, mid: S.pat.mid, contact: S.pat.contact, addr: S.pat.addr || v.paddr || '' } : {}) },
+    patient: { name: v.pname, full: v.pfull || v.pname, no: v.pno || '', sex: v.psex, bday: v.pbday, addr: v.paddr || '', ...(v.rxo ? { age: v.page || '' } : {}), ...(S.pat && S.pat.id === v.pid ? { last: S.pat.last, first: S.pat.first, mid: S.pat.mid, contact: S.pat.contact, addr: S.pat.addr || v.paddr || '' } : {}) },
     doctor: { uid: d.id || '', name: baseName(d), titles: titlesOf(d), spec: d.spec || '', sub: d.sub || '', prc: d.prc || '', ptr: d.ptr || '', s2: d.s2 || '', sig: d.sig || '' },
     clinic: { name: c.name, addr: c.addr, phone: c.phone },
     rx: kind === 'rx' ? clone((n.rx || []).filter(r => String(r.g || '').trim())) : [], rxNote: kind === 'rx' ? n.rxNote || '' : '', fu: kind === 'rx' ? n.fu || '' : '',
     labs: kind === 'lab' ? clone(n.labs || []) : [], labMeta: kind === 'lab' ? (n.labs || []).map(x => { const c = catBy(x); return { n: x, k: labKind(x), id: c ? c.id : '' }; }) : [], labOther: kind === 'lab' ? n.labOther || '' : '', a: kind === 'lab' ? n.a || '' : '',
     mc: kind === 'mc' ? { ...clone(n.mc || {}), dx: mcDx(n) || '', rem: (n.mc || {}).rem || '' } : null,
-    ref: kind === 'ref' ? { to: (n.ref || {}).to || '', hosp: (n.ref || {}).hosp || '', open: refOpen(n, v), dx: refDx(n) || '', why: (n.ref || {}).why || '', rem: (n.ref || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '',
-    ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null };
+    ref: kind === 'ref' ? { to: (n.ref || {}).to || '', hosp: (n.ref || {}).hosp || '', open: refOpen(n, v), dx: refDx(n) || '', why: (n.ref || {}).why || '', rem: (n.ref || {}).rem || '' } : null, mcNo: kind === 'mc' ? n.mcNo || '' : '', refNo: kind === 'ref' ? n.refNo || '' : '',
+    ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null,
+    rxo: !!n.rxonly, eref: n.rxonly ? (n.eref || {})[kind] || '' : '' };
 }
 function fit(box) { const s = box.querySelector('.sheet'); if (!s) return; s.style.transform = ''; const w = s.offsetWidth, h = s.offsetHeight, k = Math.min(1, box.clientWidth / w); s.style.transform = `scale(${k})`; s.style.marginLeft = k < 1 ? '0' : ''; box.style.height = Math.ceil(h * k) + 'px'; }
 const apeBlank = () => { const c = cl(S.clinicId); return { kind: 'ape', blank: true, date: '', patient: {}, doctor: {}, clinic: { name: c.name, addr: c.addr, phone: c.phone }, ape: {}, vitals: {} }; };
@@ -585,6 +669,8 @@ function watchClinic() {
     sub('qnew', db.watch('queue', [['clinicId', '==', c], ['status', '==', 'new']], l => { S.qNew = l; renderTop(); if (S.view === 'queue' || S.view === 'today') render(); }, fail));
     sub('qday', db.watch('queue', [['clinicId', '==', c], ['day', '==', today()]], l => { S.qDay = l; if (S.view === 'queue') render(); }, fail));
   } else { sub('qnew', null); sub('qday', null); S.qNew = []; S.qDay = []; }
+  if (isDoc()) sub('rxo', db.watch('notes', [['doctorId', '==', S.me.id], ['rxonly', '==', true], ['date', '==', today()]], l => { S.rxoToday = l.sort((a, b) => (b.time || '').localeCompare(a.time || '')); if (S.view === 'today') render(); }, () => {}));
+  else { sub('rxo', null); S.rxoToday = []; }
   fuWatch();
 }
 
@@ -680,10 +766,11 @@ V.today = () => {
     const acts = v => v.own && v.status !== 'done' ? `<button class="btn sm pri" data-act="owndone" data-vid="${v.id}">Mark done</button><button class="btn sm" data-act="open" data-vid="${v.id}">Use this EMR</button>` : `<button class="btn sm${v.status === 'done' ? '' : ' pri'}" data-act="open" data-vid="${v.id}">${v.status === 'done' ? 'View' : v.status === 'in' ? 'Continue' : 'Start consult'}</button>` + (v.status === 'done' ? `<button class="btn sm reop" data-act="reopen" data-vid="${v.id}" title="Back to Waiting, so the secretary can delete a duplicate">↺ Reopen</button>` : '');
     const roMsg = v => S.roErr === v.id ? '<div class="roerr"><b>Can’t reopen:</b> this visit has your notes (S·O·A·P, Rx, requests or follow-up). Open it and clear them first if it was a mistake.</div>' : '';
     const order = L.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
-    return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div><div class="acts">${S.mainAt ? `<small class="mute">Updated ${esc(S.mainAt)}</small>` : ''}<button class="btn icon" data-act="main-now" title="Check HappyHearts Main for new patients now" aria-label="Refresh">↻</button></div></div>
+    return `<div class="head"><div><h1>${esc(greet(S.me))}</h1><div class="mute">${esc(c.name)} · ${fdate(t)}</div></div><div class="acts"><button class="btn rxob" data-act="rxo-new" title="A prescription or lab request for someone who is not a clinic visit (e.g. a relative). Not counted and not sent to Main.">✎ Rx only</button>${S.mainAt ? `<small class="mute">Updated ${esc(S.mainAt)}</small>` : ''}<button class="btn icon" data-act="main-now" title="Check HappyHearts Main for new patients now" aria-label="Refresh">↻</button></div></div>
     <div class="stats">${stat(cnt('waiting'), 'Waiting', 'wait')}${stat(cnt('in'), 'In consult', 'inc')}${stat(cnt('done'), 'Done', 'done')}</div>
     <div class="card"><h2>Your patients today</h2>${order.map(v => pRow(v, acts(v), false, roMsg(v))).join('') || '<div class="empty">No patients yet. They appear here as soon as reception encodes them in HappyHearts Main.</div>'}
-    ${S.earlier.length ? '<div class="sec">UNFINISHED FROM EARLIER DAYS</div>' + S.earlier.map(v => pRow(v, acts(v))).join('') : ''}</div>`;
+    ${S.earlier.length ? '<div class="sec">UNFINISHED FROM EARLIER DAYS</div>' + S.earlier.map(v => pRow(v, acts(v))).join('') : ''}</div>
+    ${(S.rxoToday || []).length ? `<div class="card rxocard"><h2>Rx only today <small class="mute" style="font-family:Inter;font-weight:400">· not visits, not counted, not in Main</small></h2>${S.rxoToday.map(rxoRow).join('')}</div>` : ''}`;
   }
   const docs = docsHere(), sp = S.sel, n = S.qNew.length, df = docs.some(d => d.id === S.df) ? S.df : '';
   const list = L.filter(v => !df || v.doctorId === df).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.time || '').localeCompare(a.time || ''));
@@ -830,8 +917,8 @@ V.queue = () => {
   const open = all.filter(q => q.status !== 'done').sort((a, b) => (b.at || '').localeCompare(a.at || ''));
   const done = all.filter(q => q.status === 'done').sort((a, b) => (b.doneAt || b.at || '').localeCompare(a.doneAt || a.at || ''));
   const chip = q => q.status === 'done' ? '<span class="chip">Done</span>' : q.status === 'new' ? '<span class="chip warn">To print</span>' : `<span class="chip ok">Printed${q.prints > 1 ? ' ×' + q.prints : ''}</span>`;
-  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : q.kind === 'ref' ? ' purple' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b><br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small>${q.kind === 'lab' ? qTests(q) : ''}${q.kind === 'ref' && q.sheet.ref && q.sheet.ref.to ? `<small class="qtests">to ${esc(q.sheet.ref.to)}</small>` : ''}</td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
-    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
+  const row = q => `<tr class="${q.status === 'done' ? 'qdone' : ''}"><td data-l="Sent">${esc((q.at || '').slice(11, 16))}${q.day && q.day !== today() ? ' · ' + esc(fdate(q.day)) : ''}</td><td data-l="Type"><span class="chip${q.kind === 'rx' ? ' red' : q.kind === 'ref' ? ' purple' : ''}">${KIND[q.kind]}</span></td><td data-l="Patient"><b>${esc(q.sheet.patient.name)}</b>${q.rxo ? ' <span class="chip">Rx only</span>' : ''}<br><small class="mute">${esc(q.sheet.patient.no)}${q.kind === 'lab' && q.labRef ? (S.dst[q.labRef] === 'Done' ? ' · done at reception' : ' · sent to reception') : ''}</small>${q.kind === 'lab' ? qTests(q) : ''}${q.kind === 'ref' && q.sheet.ref && q.sheet.ref.to ? `<small class="qtests">to ${esc(q.sheet.ref.to)}</small>` : ''}</td><td data-l="Doctor">${esc(short(q.sheet.doctor))}</td><td data-l="Status">${chip(q)}</td>
+    <td><div class="acts">${q.status === 'done' ? `<button class="btn sm ghost" data-act="q-undone" data-qid="${q.id}">Back to queue</button>` : `<button class="btn sm${q.status === 'new' ? ' pri' : ''}" data-act="qprint" data-qid="${q.id}">${q.status === 'new' ? 'Print' : 'Reprint'}</button>${q.kind === 'lab' && !q.rxo ? (q.labRef ? (S.dst[q.labRef] === 'Done' ? '' : `<button class="btn sm ghost" data-act="q-withdrawlab" data-qid="${q.id}">Withdraw</button>`) : `<button class="btn sm" data-act="q-sendlab" data-qid="${q.id}">Send to reception</button>`) : ''}<button class="btn sm" data-act="q-edit" data-qid="${q.id}">Edit</button><button class="btn sm ok" data-act="q-done" data-qid="${q.id}">Done</button><button class="btn sm ghost icon" data-act="q-del" data-qid="${q.id}" style="color:var(--red)" title="Delete" aria-label="Delete"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg></button>`}</div></td></tr>`;
   return `<div class="head"><div><h1>Print queue</h1><div class="mute">Prescriptions, lab requests, medical certificates and referral letters sent by the doctors. Click <b>Done</b> when finished; it moves to the bottom. For a lab &amp; imaging request, click <b>Send to reception</b> once the patient confirms it will be done at HappyHearts (it can be withdrawn while it waits); reception collects payment and Main sends the lab tests to the Lab.</div></div></div>
   <div class="card">${all.length ? `<table class="tbl stack qtbl"><thead><tr><th>Sent</th><th>Type</th><th>Patient</th><th>Doctor</th><th>Status</th><th></th></tr></thead><tbody>${open.map(row).join('') || '<tr><td colspan="6" class="mute">Nothing left to do.</td></tr>'}${done.length ? `<tr class="qsep"><td colspan="6">DONE TODAY (${done.length})</td></tr>` + done.map(row).join('') : ''}</tbody></table>` : '<div class="empty">Nothing here. When a doctor sends an Rx, lab request or certificate, it appears here right away.</div>'}</div>`;
 };
@@ -845,6 +932,7 @@ async function mpLoad() {
     const l = await db.find('visits', [['date', '>=', a], ['date', '<=', b]]);
     if (S.mp.y + '-' + S.mp.m + '-01' !== key) return;
     M.list = l.filter(v => v.doctorId === S.me.id && v.status !== 'removed').sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')));
+    M.rxo = (await db.find('notes', [['doctorId', '==', S.me.id], ['rxonly', '==', true]]).catch(() => [])).filter(x => x.date >= a && x.date <= b).sort((x, y) => (y.date + (y.time || '')).localeCompare(x.date + (x.time || '')));
   } catch (e) { M.list = []; fail(e); }
   M.loading = false; if (S.view === 'patients') render();
 }
@@ -872,11 +960,13 @@ const myPts = () => {
   const nPt = M.list ? new Set(M.list.map(v => v.pid)).size : 0;
   return `<div class="head"><div><h1>My patients</h1><div class="mute">${M.m && M.list ? `${MONTHS[+M.m - 1]} ${esc(M.y)} · ${nPt} patient${nPt === 1 ? '' : 's'} · ${M.list.length} consult${M.list.length === 1 ? '' : 's'}` : 'Choose a month to see the patients you saw'}</div></div></div>
   <div class="mpbar"><select id="mpM" aria-label="Month"><option value="">Month</option>${MONTHS.map((x, i) => `<option value="${String(i + 1).padStart(2, '0')}"${M.m === String(i + 1).padStart(2, '0') ? ' selected' : ''}>${x}</option>`).join('')}</select><select id="mpY" aria-label="Year">${yrs.map(y => `<option${M.y === y ? ' selected' : ''}>${y}</option>`).join('')}</select><div style="flex:1"></div><input id="pq" placeholder="Or search one patient (surname or H26 number)" value="${esc(S.q)}" autocomplete="off" style="max-width:380px"></div>
-  <div id="pres" class="mpres"></div>${body}`;
+  <div id="pres" class="mpres"></div>${body}
+  ${M.m && M.list && (M.rxo || []).length ? `<div class="card rxocard"><h2>Rx only · ${MONTHS[+M.m - 1]} ${esc(M.y)} <small class="mute" style="font-family:Inter;font-weight:400">· ${M.rxo.length} paper${M.rxo.length === 1 ? '' : 's'}, not counted as patients</small></h2>${M.rxo.map(x => rxoRow(x).replace('<div class="tm">' + esc(x.time || '') + '</div>', '<div class="tm">' + esc(fdate(x.date).slice(0, 5)) + '<br><small class="mute">' + esc(x.time || '') + '</small></div>').replace('</small></div><div class="acts">', ((x.eref || {}).rx || (x.eref || {}).lab ? ' · E-Ref. ' + [(x.eref || {}).rx, (x.eref || {}).lab].filter(Boolean).map(esc).join(', ') : '') + '</small></div><div class="acts">')).join('')}</div>` : ''}
+  <div class="card"><h2>Verify a certificate, referral or Rx only</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper (MC-… certificate, RF-… referral, E-Ref. No. HH-… Rx only).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
 };
 V.patients = () => isDoc() ? myPts() : `<div class="head"><div><h1>Patients</h1><div class="mute">Search by surname or H26 number</div></div><button class="btn pri" data-act="newpt" data-then="open">+ New patient</button></div>
 <div class="card"><input id="pq" placeholder="Search SURNAME, first name, or H26 number" value="${esc(S.q)}" autocomplete="off" style="margin-bottom:8px"><div id="pres"><div class="empty">Type at least 2 letters of the surname.</div></div></div>
-<div class="card"><h2>Verify a medical certificate</h2><p class="mute" style="margin-top:0">When an employer or school calls, type the certificate number printed on the top right.</p><div class="acts"><input id="vcNo" placeholder="MC-26-XXXXXX" style="max-width:240px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
+<div class="card"><h2>Verify a certificate, referral or Rx only</h2><p class="mute" style="margin-top:0">When an employer, school, hospital or pharmacy calls, type the number printed on the paper (MC-… certificate, RF-… referral, E-Ref. No. HH-… Rx only).</p><div class="acts"><input id="vcNo" placeholder="MC-26-… / RF-26-… / HH-R26-…" style="max-width:280px;text-transform:uppercase" autocomplete="off"><button class="btn pri" data-act="verify-mc">Check</button></div><div id="vcRes"></div></div>`;
 V.patient = () => {
   const p = S.pt; if (!p) return V.patients();
   const vs = S.ptVisits.slice().sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
@@ -889,6 +979,7 @@ V.patient = () => {
 /* ---------- consult: visit tabs + section tabs (doctor) ---------- */
 V.consult = () => {
   const v = S.visit, n = S.note; if (!v || !n) return '<div class="boot">Loading…</div>';
+  if (S.rxo) return rxoView();
   const h = S.hist, cur = S.hv ? h.find(x => x.id === S.hv) : n, ci = h.findIndex(x => x.id === cur.id) + 1;
   const tabBtn = (x, i) => `<button data-act="hv" data-vid="${x.id}" class="${x.id === cur.id ? 'on' : ''}${x.id === n.id ? ' today' : ''}">Visit ${i + 1} · ${x.id === n.id && x.date === today() ? 'Today' : esc(fdate(x.date))}</button>`;
   const ti = h.findIndex(x => x.id === n.id), more = h.slice(3).filter(x => x.id !== n.id);
@@ -947,8 +1038,8 @@ P.rx = n => {
   return `<div class="split"><div>${rxCopyCard(n)}<div class="card"><div class="head" style="margin:0 0 10px"><h2>Medicines</h2><div class="acts">${rxLast(n) && S.rxCopyHide === n.id ? '<button class="btn sm" data-act="rx-copy-show">Last visit\'s medicines</button>' : ''}<button class="btn sm pri" data-act="rx-add">+ Add medicine</button></div></div>
   <div id="rxlist">${rxRows(n)}</div><small class="mute">Type a generic name; common ones and your saved medicines fill in the dose you can edit. A new medicine is saved to <b>My medicines</b> (My Rx &amp; e-signature) once its strength is typed.</small>
   <label class="f" style="margin-top:12px">Note on Rx (optional)<textarea data-f="rxNote" placeholder="e.g. Low-salt diet. Bring this Rx on follow-up.">${esc(n.rxNote)}</textarea></label>
-  <label class="f" style="margin-top:10px;max-width:220px">Follow-up date<input type="date" data-f="fu" value="${esc(n.fu)}"></label>
-  ${sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div></div>${prevCard('rx', n, 'Rx preview')}</div>`;
+  ${S.rxo ? '' : `<label class="f" style="margin-top:10px;max-width:220px">Follow-up date<input type="date" data-f="fu" value="${esc(n.fu)}"></label>`}
+  ${S.rxo ? rxoBar('rx', n) : sendBar('rx', n, 'The secretary sees it at once in her Print queue.')}</div></div>${prevCard('rx', n, 'Rx preview')}</div>`;
 };
 function rxRows(n) { return (n.rx || []).map((r, i) => `<div class="rxwrap"><div class="rxrow"><input data-rx="${i}" data-k="g" list="drugs" value="${esc(r.g)}" placeholder="Generic name" aria-label="Generic name"><input data-rx="${i}" data-k="b" value="${esc(r.b)}" placeholder="Brand (optional)" aria-label="Brand"><input data-rx="${i}" data-k="f" value="${esc(r.f)}" placeholder="Strength / form" aria-label="Strength and form"><input data-rx="${i}" data-k="q" value="${esc(r.q)}" placeholder="Qty" aria-label="Quantity" inputmode="numeric"><button class="btn sm" data-act="rx-del" data-i="${i}" aria-label="Remove">✕</button><input class="sig" data-rx="${i}" data-k="s" value="${esc(r.s)}" placeholder="Sig: how to take it" aria-label="Sig"></div>${S.newMeds && S.newMeds.has(medKey(r)) ? '<div class="rxnew">＋ saved to My medicines</div>' : ''}${isS2(r.g) ? '<div class="note">Regulated drug: write this on the DOH special prescription form. It is left off the regular Rx.</div>' : ''}</div>`).join('') || '<div class="empty">No medicines yet.</div>'; }
 P.lab = n => {
@@ -964,9 +1055,9 @@ P.lab = n => {
   <div class="labs"><h3>Imaging &amp; ECG</h3>${bi.map(ck).join('')}</div>
   ${CAT.length ? '' : `<small class="mute">HappyHearts Main's list of tests is not loaded yet${navigator.onLine ? '' : ' (no internet)'}. Search works once it loads.</small>`}
   <label class="f" style="margin-top:10px">Others not in the list (typed)<input data-f="labOther" value="${esc(n.labOther)}" placeholder="e.g. a test done only outside"></label>
-  <div class="sec">HAPPYHEARTS</div>
+  ${S.rxo ? `<div class="sec">PRINTED ONLY</div><small class="mute">Not sent to HappyHearts Main or the Lab. If the tests are done here, the secretary encodes them in Main as usual.</small>${rxoBar('lab', n)}` : `<div class="sec">HAPPYHEARTS</div>
   <div id="labHHstate">${labHHState()}</div>
-  ${sendBar('lab', n, 'Prints the request. If the patient will have it done at HappyHearts, the secretary sends it to reception from her print queue. Reception collects payment, and Main sends the lab tests to the Lab.')}</div>${prevCard('lab', n, 'Request preview')}</div>`;
+  ${sendBar('lab', n, 'Prints the request. If the patient will have it done at HappyHearts, the secretary sends it to reception from her print queue. Reception collects payment, and Main sends the lab tests to the Lab.')}`}</div>${prevCard('lab', n, 'Request preview')}</div>`;
 };
 const labResHtmlQ = q => { const l = catSearch(q), sel = (S.note && S.note.labs) || [];
   return !String(q || '').trim() ? '' : l.length ? `<div class="lres">${l.map((x, i) => `<button class="${i === 0 ? 'top' : ''}" data-act="lab-add" data-name="${esc(x.name)}"${sel.includes(x.name) ? ' disabled' : ''}><b>${esc(x.name)}</b><small class="mute">${x.pkg ? 'Package' : x.type === 'Procedure' ? 'Imaging' : 'Lab'}${sel.includes(x.name) ? ' · added' : ''}</small></button>`).join('')}</div>` : `<div class="lres"><div class="mute" style="padding:8px">${CAT.length ? 'Not in the HappyHearts list. Type it under "Others not in the list".' : 'List not loaded yet.'}</div></div>`; };
@@ -1043,7 +1134,7 @@ const refFill = (tpl, v) => String(tpl || REF_OPEN).replace(/\{name\}/g, (v.pful
 const refOpen = (n, v) => (n.ref && n.ref.open != null) ? n.ref.open : refFill(S.me && S.me.refOpen, v);
 const refDx = n => n.ref && n.ref.dx != null ? n.ref.dx : n.a;
 P.ref = n => { const r = n.ref || {}, v = S.visit;
-  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Referral letter</h2></div>
+  return `<div class="split"><div class="card">${mcSeg(n)}<div class="head" style="margin:0 0 10px"><h2>Referral letter</h2>${n.refNo ? `<span class="chip ok">No. ${esc(n.refNo)}</span>` : '<span class="chip">Number given when sent or printed</span>'}</div>
   <label class="f">Refer to<input data-rf="to" value="${esc(r.to)}" placeholder="e.g. Dr. Jose Ramos · ENT – Head and Neck Surgery"></label>
   <label class="f" style="margin-top:10px">Hospital / clinic (optional)<input data-rf="hosp" value="${esc(r.hosp)}" placeholder="e.g. Batangas Medical Center"></label>
   <label class="f" style="margin-top:10px">Opening text (you can edit this)<textarea data-rf="open" style="min-height:70px">${esc(refOpen(n, v))}</textarea></label>
@@ -1284,9 +1375,10 @@ async function exportCsv() {
   const csv = rows => '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
   const pts = [['Patient No.', 'Surname', 'First name', 'Middle name', 'Sex', 'Birthday', 'Contact', 'Address', 'Allergies', 'Added']].concat(
     (out.patients || []).sort((a, b) => (a.last + a.first).localeCompare(b.last + b.first)).map(p => [p.no, p.last, p.first, p.mid, p.sex, p.bday, p.contact, p.addr, p.allergies, p.created]));
-  const vs = [['Date', 'Time', 'Patient No.', 'Patient', 'Doctor', 'Status', 'Own EMR', 'BP', 'HR', 'RR', 'Temp', 'O2 sat', 'Weight', 'Diagnosis', 'Medicines', 'Lab & imaging requested', 'Plan', 'Follow-up', 'Med cert no.']].concat(
+  const vs = [['Date', 'Time', 'Patient No.', 'Patient', 'Doctor', 'Status', 'Own EMR', 'BP', 'HR', 'RR', 'Temp', 'O2 sat', 'Weight', 'Diagnosis', 'Medicines', 'Lab & imaging requested', 'Plan', 'Follow-up', 'Med cert / referral / E-Ref no.']].concat(
     (out.visits || []).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).map(v => { const n = notes[v.id] || {}, vt = { ...(v.vitals || {}), ...(n.vitals || {}) };
-      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), [autoPlan(n), n.p || ''].filter(Boolean).join('\n'), n.fu || '', n.mcNo || '']; }));
+      return [v.date, v.time, v.pno, v.pname, (staffById(v.doctorId) || {}).name || '', v.status, v.own ? 'Yes' : '', vt.bp, vt.hr, vt.rr, vt.temp, vt.spo2, vt.wt, n.a || '', (n.rx || []).filter(r => r.g).map(r => r.g + ' ' + (r.f || '')).join('; '), (n.labs || []).concat(n.labOther ? [n.labOther] : []).join('; '), [autoPlan(n), n.p || ''].filter(Boolean).join('\n'), n.fu || '', [n.mcNo, n.refNo].filter(Boolean).join(' ')]; }));
+  (out.notes || []).filter(n => n.rxonly && !rxoEmpty(n)).sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || ''))).forEach(n => vs.push([n.date, n.time, '', rxoNameOf(n.who), (staffById(n.doctorId) || {}).name || '', n.void ? 'Rx only (voided)' : 'Rx only', '', '', '', '', '', '', '', '', rxoItems(n, 'rx'), rxoItems(n, 'lab'), (n.who || {}).note ? 'For: ' + n.who.note : '', '', ['rx', 'lab'].map(k => (n.eref || {})[k]).filter(Boolean).join(' ')]));
   saveFile('happyhearts-patients-' + today() + '.csv', csv(pts), 'text/csv');
   setTimeout(() => saveFile('happyhearts-visits-' + today() + '.csv', csv(vs), 'text/csv'), 600);
   if (m) m.innerHTML = `<div class="okn">Two files downloaded: patients (${pts.length - 1}) and visits (${vs.length - 1}). Open them in Excel or Google Sheets.</div>`;
@@ -1388,7 +1480,7 @@ function addToday() {
   S.sel = null; S.q = ''; S.ci = {}; render(); toast('Added to ' + short(staffById(did)) + '’s list');
 }
 async function openVisit(vid) {
-  S.vid = vid; S.hv = null; S.tab = 'soap'; S.rxOff = {}; S.rxCopyHide = null; S.newMeds = new Set(); S.mcMode = ''; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
+  S.rxo = false; S.vid = vid; S.hv = null; S.tab = 'soap'; S.rxOff = {}; S.rxCopyHide = null; S.newMeds = new Set(); S.mcMode = ''; S.view = 'consult'; S.visit = null; S.note = null; S.labRes = null; S.rtab = 'lab'; S.imgView = {}; S.imgPdf = {}; render(); scrollTo(0, 0);
   try {
     const v = await db.get('visits', vid); if (!v) throw new Error('Visit not found');
     if (v.status === 'removed') { toast('The secretary deleted this entry (' + (v.removeReason || 'no reason given') + ').'); S.view = 'today'; render(); return; }
@@ -1412,18 +1504,20 @@ async function openVisit(vid) {
 const mergeHist = h => { const m = h.filter(x => x.id !== S.note.id).concat([S.note]); return m.sort((a, b) => ((a.date || '') + (a.time || '')).localeCompare((b.date || '') + (b.time || ''))); };
 let saveT;
 function touch() { const n = S.note; if (!n) return; clearTimeout(saveT); saveT = setTimeout(saveNote, 700); }
-function saveNote() { clearTimeout(saveT); const n = S.note; if (!n) return; const data = clone(n); delete data.id; delete data._new; data.pname = S.visit.pname; data.pno = S.visit.pno || ''; data.updated = stamp(); delete data._fuKey; db.set('notes', n.id, data, false).catch(fail); delete n._new; if (S.visit) syncFollowup(n, S.visit); }
+function saveNote() { clearTimeout(saveT); const n = S.note; if (!n) return; if (n.rxonly && n._new && rxoEmpty(n)) return; const data = clone(n); delete data.id; delete data._new; data.pname = S.visit.pname; data.pno = S.visit.pno || ''; data.updated = stamp(); delete data._fuKey; db.set('notes', n.id, data, false).catch(fail); delete n._new; if (S.visit && !n.rxonly) syncFollowup(n, S.visit); }
 function sendQ(k) {
   const n = S.note, v = S.visit;
+  if (n.rxonly) { const er = rxoMissing(n, k); if (er) return toast(er); ensureEref(n, k); }
   if (k === 'rx' && !(n.rx || []).some(r => String(r.g || '').trim() && !isS2(r.g))) return toast('Add at least one medicine first');
   if (k === 'lab' && !(n.labs || []).length && !n.labOther) return toast('Tick at least one test first');
   if (k === 'ref' && !String((n.ref || {}).to || '').trim() && !String((n.ref || {}).why || '').trim()) return toast('Type who you are referring to and the reason');
   if (k === 'mc') ensureMcNo(n, v);
+  if (k === 'ref') ensureRefNo(n, v);
   if (k === 'rx') { (n.rx || []).forEach(keepMed); useMeds(n.rx); }
   const D = sheetData(k, n, v), qid = (n.qids || {})[k];
   const go = existing => {
     const id = existing && existing.status === 'new' ? existing.id : db.newId('queue');
-    db.set('queue', id, { kind: k, visitId: v.id, clinicId: v.clinicId, doctorId: S.me.id, day: today(), at: stamp(), status: 'new', prints: (existing && existing.status === 'new' && existing.prints) || 0, sheet: { ...D, doctor: { ...D.doctor, sig: '' } } }, false).catch(fail);
+    db.set('queue', id, { kind: k, visitId: v.id, ...(n.rxonly ? { rxo: true } : {}), clinicId: v.clinicId || S.clinicId, doctorId: S.me.id, day: today(), at: stamp(), status: 'new', prints: (existing && existing.status === 'new' && existing.prints) || 0, sheet: { ...D, doctor: { ...D.doctor, sig: '' } } }, false).catch(fail);
     n.qids = { ...(n.qids || {}), [k]: id }; n.sent = { ...(n.sent || {}), [k]: stamp() }; saveNote();
     toast(existing && existing.status === 'new' ? 'Updated in the print queue' : KIND[k] + ' sent to the secretary'); render();
   };
@@ -1432,6 +1526,7 @@ function sendQ(k) {
 /* the secretary sends a doctor's lab & imaging request to HappyHearts reception (Main) once the patient confirms it will be done here.
    Reception encodes and collects; saving in Main sends the lab tests to the Lab app with this request's reference (for the results here). */
 async function secSendLab(q) {
+  if (q && q.rxo) return toast('This is an Rx only request. It is printed only and not sent to reception.');
   const D = q.sheet, P0 = D.patient || {}, meta = D.labMeta && D.labMeta.length ? D.labMeta : (D.labs || []).map(x => ({ n: x, id: (catBy(x) || {}).id || '' }));
   if (!meta.length) return toast('Nothing to send: only "Others" were typed (' + (D.labOther || '') + '). Reception can add them by hand.', 7000);
   if (!navigator.onLine && !DEMO) return toast('No internet. Send it when the clinic is online again.');
@@ -1658,11 +1753,15 @@ document.addEventListener('click', e => {
     case 'logout': db.signOut(); break;
     case 'switch-user': if (confirm('Log out ' + loginName(S.me) + ' on this device?\n\nTo log in again you need the name and 6-digit PIN.')) { if (S.view === 'consult') saveNote(); db.signOut(); } break;
     case 'open': openVisit(t.dataset.vid); break;
+    case 'rxo-new': rxoNew(); break;
+    case 'rxo-open': rxoOpen(t.dataset.id); break;
+    case 'rxo-copy': { const id = t.dataset.id, src = S.note && S.note.id === id ? S.note : (S.rxoToday || []).concat(S.rxoAll || [], (S.mp && S.mp.rxo) || []).find(x => x.id === id); if (src) rxoNew(src); else db.get('notes', id).then(x => x && rxoNew(x)).catch(fail); break; }
+    case 'rxo-void': rxoVoid(); break;
     case 'reopen': t.disabled = true; reopenVisit(t.dataset.vid).finally(() => { t.disabled = false; }); break;
     case 'owndone': db.set('visits', t.dataset.vid, { status: 'done', finished: stamp() }).catch(fail); toast('Marked done'); break;
     case 'hv': S.hv = t.dataset.vid === S.vid ? null : t.dataset.vid; render(); break;
     case 'tab': S.tab = t.dataset.t; S.hv = null; render(); scrollTo(0, 0); if (S.tab === 'scan' && !S.labRes) { S.labRes = { loading: true }; render(); loadLabResults(); } break;   /* Lab results tab: loads the HappyHearts results at once */
-    case 'close-consult': saveNote(); S.view = 'today'; render(); toast('Saved'); break;
+    case 'close-consult': saveNote(); S.rxo = false; S.view = 'today'; render(); toast('Saved'); break;
     case 'sel': db.get('patients', t.dataset.pid).then(p => { S.sel = p; render(); }).catch(fail); break;
     case 'from-main': { const r = (searchPatients.extra || [])[+t.dataset.i]; if (!r) break; fromMain(r).then(p => { if (t.dataset.mode === 'open') openPatient(p); else { S.sel = p; render(); } }).catch(fail); break; }
     case 'mp-day': { const M = S.mp, d = t.dataset.d; M.open[d] = !M.open[d]; render(); if (M.open[d]) mpNotes(d); break; }
@@ -1751,7 +1850,7 @@ document.addEventListener('click', e => {
         if (live && live.status === 'removed') { toast('Saved your notes. The secretary had deleted this entry, so it stays off the list. Ask her if it was a mistake.', 8000); return; }
         vv.status = 'done'; return db.set('visits', vv.id, { status: 'done', finished: stamp() }).then(() => toast('Consult finished'));
       }).catch(fail); break; }
-    case 'preview-here': if (t.dataset.kind === 'mc') ensureMcNo(n, S.visit); preview(sheetData(t.dataset.kind, n, S.visit)); render(); break;
+    case 'preview-here': if (n && n.rxonly) { const er = rxoMissing(n, t.dataset.kind); if (er) { toast(er); break; } ensureEref(n, t.dataset.kind); } if (t.dataset.kind === 'mc') ensureMcNo(n, S.visit); if (t.dataset.kind === 'ref' && !(n && n.rxonly)) ensureRefNo(n, S.visit); preview(sheetData(t.dataset.kind, n, S.visit)); render(); break;
     case 'reprint-old': { const x = S.hist.find(h => h.id === t.dataset.vid); preview(sheetData(t.dataset.kind, x, S.visit)); break; }
     case 'qprint': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (q) preview(q.sheet, q.id); break; }
     case 'qf': S.qf = t.dataset.f; render(); break;
@@ -1784,7 +1883,13 @@ document.addEventListener('click', e => {
       sh.patient = { ...sh.patient, name: nm, full: nm === sh.patient.name ? sh.patient.full : nm, bday: $('#qeBday').value, sex: $('#qeSex').value, addr: $('#qeAddr').value.trim() }; sh.date = $('#qeDate').value || sh.date;
       if (q.kind !== 'ape' && S.qe) { sh.adj = { m: S.qe.m, n: S.qe.n }; if ($('#qeRem') && $('#qeRem').checked) { try { localStorage.setItem(ADJ_KEY((sh.doctor || {}).uid), JSON.stringify(sh.adj)); } catch (e) { } } }
       db.set('queue', q.id, { sheet: sh, editedBy: S.me.name, editedAt: stamp() }).then(() => { closeModal(); toast('Saved. Print it to see the change.'); }).catch(fail); break; }
-    case 'verify-mc': { const no = $('#vcNo').value.trim().toUpperCase().replace(/\s/g, ''), out = $('#vcRes');
+    case 'verify-mc': { const no = $('#vcNo').value.trim().toUpperCase().replace(/\s/g, '').replace(/^E-?REF\.?(NO\.?)?/, ''), out = $('#vcRes');
+      if (/^RF-/.test(no)) {
+        if (!refNoValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts referral number. Check each letter, or the letter may be fake.</div>'; break; }
+        db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Referral letter for <b>${esc(x.pname)}</b>${x.pno ? ' (' + esc(x.pno) + ')' : ''}, dated ${esc(fdate(x.date))}, by ${esc(x.doctor)}.${x.to || x.hosp ? '<br>To: ' + esc([x.to, x.hosp].filter(Boolean).join(', ')) : ''}${x.dx ? '<br>Diagnosis: ' + esc(x.dx) : ''}${x.why ? '<br>Reason: ' + esc(x.why) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No referral with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
+      if (/^HH-/.test(no)) {
+        if (!erefValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts E-Ref. No. Check each letter, or the paper may be fake.</div>'; break; }
+        db.get('certs', no).then(x => { out.innerHTML = !x ? '<div class="alert">No paper with this E-Ref. No. was issued by HappyHearts.</div>' : x.void ? `<div class="alert"><b>VOIDED.</b> This E-Ref. No. was cancelled by ${esc(x.doctor)} on ${esc(fdate(String(x.voidAt || '').slice(0, 10)))}. The paper must not be honored.</div>` : `<div class="okn"><b>Genuine.</b> ${x.kind === 'rxo-lab' ? 'Lab request' : 'Prescription'} (Rx only) for <b>${esc(x.pname)}</b>${x.page ? ', ' + esc(x.page) + ' yrs' : ''}${x.psex ? ' / ' + esc(x.psex) : ''}, dated ${esc(fdate(x.date))}, by ${esc(x.doctor)}.<br>${x.kind === 'rxo-lab' ? 'Tests' : 'Medicines'}: ${esc(x.items || '–')}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>`; }).catch(fail); break; }
       if (!mcNoValid(no)) { out.innerHTML = '<div class="alert">Not a valid HappyHearts certificate number. Check each letter, or the certificate may be fake.</div>'; break; }
       db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Issued to <b>${esc(x.pname)}</b> (${esc(x.pno)}) on ${esc(fdate(x.date))} by ${esc(x.doctor)}.${x.rec ? '<br>Recommendation: ' + esc(x.rec) : ''}${x.purpose ? '<br>Purpose: ' + esc(x.purpose) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No certificate with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
     case 'do-print': {
@@ -1821,6 +1926,7 @@ document.addEventListener('input', e => {
   const t = e.target, n = S.note;
   if (S.view === 'consult' && n) {
     if (t.id === 'labQ') { const r = $('#labRes'); if (r) r.innerHTML = labResHtmlQ(t.value); return; }
+    if (t.dataset.rw && n.rxonly) { n.who = n.who || rxoWho(); n.who[t.dataset.rw] = t.dataset.rw === 'last' ? t.value.toUpperCase() : t.value; S.visit = rxoVisit(n); touch(); refreshPrev(); return; }
     if (t.dataset.f) { n[t.dataset.f] = t.value; touch(); refreshPrev(); return; }
     if (t.dataset.vv) { n.vitals = n.vitals || {}; n.vitals[t.dataset.vv] = t.value; touch(); const bm = $('#apeBmi'); if (bm) bm.value = bmiOf(n.vitals); refreshPrev(); db.set('visits', S.visit.id, { vitals: { [t.dataset.vv]: t.value } }).catch(() => {}); return; }
     if (t.dataset.rx) { n.rx[+t.dataset.rx][t.dataset.k] = t.value; touch(); refreshPrev(); return; }
@@ -1846,6 +1952,7 @@ document.addEventListener('change', e => {
   if (t.id === 'demoUser') { if (S.view === 'consult') saveNote(); S.view = 'today'; S.sel = null; S.q = ''; S.ci = {}; db.signIn(t.value, '135790').catch(fail); return; }
   if (t.id === 'mpM' || t.id === 'mpY') { S.mp[t.id === 'mpM' ? 'm' : 'y'] = t.value; S.mp.open = {}; mpLoad(); return; }
   if (t.id === 'selClinic') { S.clinicId = t.value; watchClinic(); if (S.view === 'consult') S.view = 'today'; render(); }
+  else if (t.dataset.actSel === 'rxo-pick' && t.value && n) { const x = (S.rxoAll || []).find(y => y.id === t.value); if (x) { n.who = { ...rxoWho(), ...clone(x.who || {}) }; S.visit = rxoVisit(n); touch(); render(); } }
   else if (t.dataset.actSel === 'hv' && t.value) { S.hv = t.value === S.vid ? null : t.value; render(); }
   else if (t.dataset.rx && t.dataset.k === 'g' && n) { const r = n.rx[+t.dataset.rx], v0 = t.value.trim().toLowerCase(), own = myMeds().filter(x => x.g.toLowerCase() === v0).sort((a, b) => (b.n || 0) - (a.n || 0))[0], m = DRUGS.find(x => x[0].toLowerCase() === v0);
     if (own && !r.f && !r.s) { r.f = own.f; r.s = own.s; r.q = r.q || own.q; if (!r.b && own.b) r.b = own.b; touch(); $('#rxlist').innerHTML = rxRows(n); refreshPrev(); }
