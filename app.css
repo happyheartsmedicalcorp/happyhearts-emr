@@ -504,3 +504,9 @@ pre.typedres{white-space:pre-wrap;font-family:inherit;font-size:15px;line-height
 .applinks a:hover{border-color:var(--red);color:var(--red)}
 .setapps .applinks{flex-direction:row;flex-wrap:wrap;margin:0;padding:0;border:0}.setapps .applinks span{display:none}
 @media (max-width:900px){.side .applinks{display:none}}
+/* a long prescription: 2 or more pages */
+.sheet>.pgno{position:absolute;right:10mm;bottom:3mm;font-size:7pt;color:#777;z-index:2}
+#printRoot .sheet{break-after:page}#printRoot .sheet:last-child{break-after:auto}
+/* shared chart: another doctor's notes (read only) */
+.vt button.oth{border-style:dashed}.vt .vdoc{color:#5b4bb5;font-weight:700}
+.othnote{background:#f3f0ff;border:1.5px solid #c9bff2;color:#2f2470;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:14px}

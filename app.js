@@ -356,22 +356,49 @@ async function sheetPdf(D, size) {
   let H, L;
   try { [H, L] = await Promise.all([h2cLib(), pdfLib()]); }
   catch (e) {   /* the PDF tool could not load (no internet): the browser's own print window can still save a PDF */
-    pv = { D, qid: null, size }; $('#printRoot').innerHTML = sheetHtml(D, size); $('#pageStyle').textContent = `@page{size:${size};margin:0}`;
+    pv = { D, qid: null, size }; $('#printRoot').innerHTML = sheetsHtml(D, size); $('#pageStyle').textContent = `@page{size:${size};margin:0}`;
     toast('In the print window, choose “Save as PDF” as the printer.'); setTimeout(() => window.print(), 300); return;
   }
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff';
-  box.innerHTML = sheetHtml(D, size); document.body.appendChild(box);
+  box.innerHTML = sheetsHtml(D, size); document.body.appendChild(box);
   try {
     box.querySelectorAll('.sheet.ape').forEach(fitApe);
     await Promise.all([document.fonts ? document.fonts.ready : null, ...Array.from(box.querySelectorAll('img')).map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }))]);
-    const cv = await H(box.firstElementChild, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false });
-    const b = atob(cv.toDataURL('image/jpeg', 0.92).split(',')[1]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
-    const doc = await L.PDFDocument.create(), im = await doc.embedJpg(u8), wh = size === 'A4' ? [595.28, 841.89] : [419.53, 595.28];
-    doc.addPage(wh).drawImage(im, { x: 0, y: 0, width: wh[0], height: wh[1] });
+    const doc = await L.PDFDocument.create(), wh = size === 'A4' ? [595.28, 841.89] : [419.53, 595.28];
+    for (const sh of Array.from(box.querySelectorAll('.sheet'))) {   /* one PDF page per sheet (a long Rx has 2 or more) */
+      const cv = await H(sh, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false });
+      const b = atob(cv.toDataURL('image/jpeg', 0.92).split(',')[1]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+      doc.addPage(wh).drawImage(await doc.embedJpg(u8), { x: 0, y: 0, width: wh[0], height: wh[1] });
+    }
     const name = (KIND[D.kind] || 'Document') + ' - ' + String((D.patient || {}).name || 'patient').replace(/[^\w ,.-]+/g, '') + ' - ' + (D.date || today()) + '.pdf';
     const u = URL.createObjectURL(new Blob([await doc.save()], { type: 'application/pdf' })), a = document.createElement('a');
     a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000);
   } finally { box.remove(); }
+}
+/* a long prescription continues on the next page instead of being cut off. Each page keeps the letterhead, patient, signature
+   and number, with "Page 1 of 2"; the Rx note goes on the last page. The pages are measured off screen. */
+function sheetsHtml(D, size) {
+  const html = sheetHtml(D, size);
+  if (D.kind !== 'rx' || !(D.rx || []).filter(r => String(r.g || '').trim()).length) return html;
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none';
+  box.innerHTML = html; document.body.appendChild(box);
+  try { splitRx(box.firstElementChild); return box.innerHTML; } catch (e) { return html; } finally { box.remove(); }
+}
+function splitRx(sh) {
+  const over = el => el.scrollHeight > el.clientHeight + 1;
+  if (!sh || !over(sh)) return;
+  const pages = [sh]; let cur = sh, done = 0;
+  for (let g = 0; g < 8 && over(cur); g++) {
+    const ol = cur.querySelector('ol.its'); if (!ol || ol.children.length < 2) break;
+    const nx = cur.cloneNode(true), moved = [];
+    cur.querySelectorAll('.sbody .sx').forEach(x => x.remove());   /* Rx note: last page */
+    while (over(cur) && ol.children.length > 1) { moved.unshift(ol.lastElementChild); ol.lastElementChild.remove(); }
+    if (!moved.length) break;
+    done += ol.children.length;
+    const nol = nx.querySelector('ol.its'); nol.innerHTML = ''; moved.forEach(li => nol.appendChild(li)); nol.setAttribute('start', done + 1);
+    cur.after(nx); pages.push(nx); cur = nx;
+  }
+  if (pages.length > 1) pages.forEach((p, i) => { const t = document.createElement('div'); t.className = 'pgno'; t.textContent = 'Page ' + (i + 1) + ' of ' + pages.length + (i < pages.length - 1 ? ' →' : ''); p.appendChild(t); });
 }
 function sheetHtml(D, size) {
   const d = { ...(D.doctor || {}) }; if (!d.sig && d.uid) d.sig = (staffById(d.uid) || {}).sig || '';
@@ -592,7 +619,12 @@ function sheetData(kind, n, v, doctor) {
     ape: kind === 'ape' ? clone(n.ape || {}) : null, vitals: kind === 'ape' ? clone(n.vitals || {}) : null,
     rxo: !!n.rxonly, eref: ['rx', 'lab', 'ape'].includes(kind) ? (n.eref || {})[kind] || '' : '' };
 }
-function fit(box) { const s = box.querySelector('.sheet'); if (!s) return; s.style.transform = ''; const w = s.offsetWidth, h = s.offsetHeight, k = Math.min(1, box.clientWidth / w); s.style.transform = `scale(${k})`; s.style.marginLeft = k < 1 ? '0' : ''; box.style.height = Math.ceil(h * k) + 'px'; }
+function fit(box) {   /* every page of the preview, shrunk to the box width (a long Rx has 2 or more pages) */
+  const ss = box.querySelectorAll('.sheet'); if (!ss.length) return; let tot = 0;
+  ss.forEach((s, i) => { s.style.transform = ''; s.style.marginBottom = ''; const w = s.offsetWidth, h = s.offsetHeight, k = Math.min(1, box.clientWidth / w), gap = i < ss.length - 1 ? 12 : 0;
+    s.style.transform = `scale(${k})`; s.style.marginLeft = k < 1 ? '0' : ''; s.style.marginBottom = (gap - (h - h * k)) + 'px'; tot += Math.ceil(h * k) + gap; });
+  box.style.height = tot + 'px';
+}
 const apeBlank = () => { const c = cl(S.clinicId); return { kind: 'ape', blank: true, date: '', patient: {}, doctor: {}, clinic: { name: c.name, addr: c.addr, phone: c.phone }, ape: {}, vitals: {} }; };
 /* APE must stay on one A4 page: if a long form overflows, its text is made a little smaller (not below 7.4 pt) */
 function fitApe(el) { el.style.fontSize = ''; let f = 8.6; while (el.scrollHeight > el.clientHeight + 1 && f > 7.4) { f -= 0.2; el.style.fontSize = f.toFixed(1) + 'pt'; } }
@@ -1009,9 +1041,10 @@ V.consult = () => {
   const v = S.visit, n = S.note; if (!v || !n) return '<div class="boot">Loading…</div>';
   if (S.rxo) return rxoView();
   const h = S.hist, cur = S.hv ? h.find(x => x.id === S.hv) : n, ci = h.findIndex(x => x.id === cur.id) + 1;
-  const tabBtn = (x, i) => `<button data-act="hv" data-vid="${x.id}" class="${x.id === cur.id ? 'on' : ''}${x.id === n.id ? ' today' : ''}">Visit ${i + 1} · ${x.id === n.id && x.date === today() ? 'Today' : esc(fdate(x.date))}</button>`;
-  const ti = h.findIndex(x => x.id === n.id), more = h.slice(3).filter(x => x.id !== n.id);
-  const vt = `<div class="vt">${h.slice(0, 3).map(tabBtn).join('')}${more.length ? `<select data-act-sel="hv" class="${more.includes(cur) ? 'on' : ''}" aria-label="Visit 4 and later"><option value="">Visit 4+ (${more.length})</option>${more.map(x => `<option value="${x.id}"${x.id === cur.id ? ' selected' : ''}>Visit ${h.indexOf(x) + 1} · ${esc(fdate(x.date))}</option>`).join('')}</select>` : ''}${ti >= 3 ? tabBtn(n, ti) : ''}</div>`;
+  const byOth = x => x.doctorId && x.doctorId !== S.me.id ? short(staffById(x.doctorId)) || 'another doctor' : '';
+  const tabBtn = (x, i) => `<button data-act="hv" data-vid="${x.id}" class="${x.id === cur.id ? 'on' : ''}${x.id === n.id ? ' today' : ''}${byOth(x) ? ' oth' : ''}"${byOth(x) ? ` title="Written by ${esc(dname(staffById(x.doctorId)) || 'another doctor')} (read only)"` : ''}>Visit ${i + 1} · ${x.id === n.id && x.date === today() ? 'Today' : x.date === today() ? 'Today' : esc(fdate(x.date))}${byOth(x) ? ` · <span class="vdoc">${esc(byOth(x))}</span>` : ''}</button>`;
+  const ti = h.findIndex(x => x.id === n.id), pin = h.filter((x, i) => i >= 3 && x.id !== n.id && byOth(x) && x.date === n.date), more = h.slice(3).filter(x => x.id !== n.id && !pin.includes(x));   /* another doctor's notes from the same day: always a tab (same-day referral) */
+  const vt = `<div class="vt">${h.slice(0, 3).map(tabBtn).join('')}${more.length ? `<select data-act-sel="hv" class="${more.includes(cur) ? 'on' : ''}" aria-label="Visit 4 and later"><option value="">Visit 4+ (${more.length})</option>${more.map(x => `<option value="${x.id}"${x.id === cur.id ? ' selected' : ''}>Visit ${h.indexOf(x) + 1} · ${esc(fdate(x.date))}${byOth(x) ? ' · ' + esc(byOth(x)) : ''}</option>`).join('')}</select>` : ''}${pin.map(x => tabBtn(x, h.indexOf(x))).join('')}${ti >= 3 ? tabBtn(n, ti) : ''}</div>`;
   const head = `<div class="head"><div><h1>${esc(v.pname)}</h1><div class="mute">${v.pno ? esc(v.pno) : 'number pending'} · ${age(v.pbday)} yrs / ${v.psex === 'M' ? 'Male' : 'Female'} · ${esc(cl(v.clinicId).name)}</div></div><div class="acts"><a class="btn" href="${esc(S.links.url || LAB_URL)}" target="_blank" rel="noopener">Open HappyHearts Lab ↗</a><button class="btn" data-act="close-consult">Save &amp; back</button></div></div>${v.pallergies ? `<div class="alert">Allergy: ${esc(v.pallergies)}</div>` : ''}`;
   if (cur.id !== n.id) return head + vt + pastVisit(cur, ci);
   const T = [['soap', 'S·O·A·P', n.s || n.a], ['rx', 'Prescription', (n.rx || []).some(r => r.g)], ['lab', 'Lab & imaging', (n.labs || []).length || n.labOther], ['scan', 'Results', S.scans.length], ['mc', 'Med cert / Referral', (n.mc || {}).rem || (n.sent || {}).mc || (n.ref || {}).why || (n.sent || {}).ref], ['ape', 'APE form', n.ape && (n.ape.cls || (n.sent || {}).ape)], ['pf', 'Finish', v.status === 'done']];
@@ -1022,7 +1055,7 @@ const qChip = x => !x ? '' : x === 'new' ? '<span class="chip warn">In print que
 const sentState = (n, k) => (n.sent || {})[k] ? '<span class="chip warn">Sent to print queue</span>' : '';
 const dlState = (n, k) => (n.dl || {})[k] ? `<span class="chip ok">Downloaded ${esc(String(n.dl[k]).slice(11))}</span>` : '';
 const sendBar = (k, n, label) => `<div class="acts" style="margin-top:14px"><button class="btn pri" data-act="send" data-k="${k}">${(n.sent || {})[k] ? 'Send again / update' : 'Send to print queue'}</button>${isDoc() ? `<button class="btn" data-act="dl-pdf" data-kind="${k}" title="For an online consult: download the PDF and send it to the patient (no printing needed)">⬇ Download PDF</button>` : `<button class="btn" data-act="preview-here" data-kind="${k}">Print here</button>`}${sentState(n, k)}${dlState(n, k)}</div><small class="mute">${label}${isDoc() ? ' Online consult: use <b>Download PDF</b> and send it to the patient.' : ''}</small>`;
-const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
+const prevCard = (k, n, title) => `<div class="sticky"><div class="card"><div class="head" style="margin:0 0 10px"><h2>${title}</h2><small class="mute">${k === 'ape' ? 'one A4 page' : 'same design for all doctors'}</small></div><div class="prev" id="livePrev" data-k="${k}">${sheetsHtml(sheetData(k, n, S.visit), k === 'ape' ? 'A4' : 'A5')}</div></div></div>`;
 const autoPlanBox = n => { const t = autoPlan(n); return `<div class="autoplan">${t ? `<pre>${esc(t)}</pre>` : '<span class="mute">Labs, medicines and the follow-up date appear here by themselves once you fill in the Lab &amp; imaging and Prescription tabs.</span>'}</div>`; };
 const gb = b => (b / 1073741824).toFixed(b < 1073741824 ? 2 : 1) + ' GB';
 const drvHtml = d => { const pct = d.limit ? Math.round(d.used / d.limit * 100) : 0; return `<div class="meter"><i style="width:${Math.min(100, pct)}%;background:${pct >= 85 ? 'var(--red)' : pct >= 70 ? 'var(--warn)' : 'var(--ok, #15803d)'}"></i></div><p style="margin:6px 0 10px"><b>${gb(d.used)}</b> used of ${d.limit ? gb(d.limit) : 'unlimited'} (${pct}%)${pct >= 85 ? ' · <b style="color:var(--red)">almost full: buy more storage or move old files</b>' : ''}${d.emr != null ? ` · EMR uploads: ${gb(d.emr)}` : ''}</p>`; };
@@ -1226,12 +1259,13 @@ P.pf = (n, v) => `<div class="split"><div class="card"><h2>Finish consult</h2><p
   <div class="acts"><button class="btn pri" data-act="finish">${v.status === 'done' ? 'Save changes' : 'Finish consult'}</button>${v.status === 'done' ? '<span class="chip ok">Finished</span>' : ''}</div></div>
   <div class="card"><h2>Sent to the secretary</h2>${['rx', 'lab', 'mc'].map(k => `<div class="row"><span>${KIND[k]}</span>${sentState(n, k) || '<span class="chip">Not sent</span>'}</div>`).join('')}</div></div>`;
 function pastVisit(x, num) {
-  return `<div class="split"><div class="card"><h2>Visit ${num} · ${fdate(x.date)}</h2>
+  const od = x.doctorId && x.doctorId !== S.me.id ? staffById(x.doctorId) || { name: 'another doctor' } : null;
+  return `${od ? `<div class="othnote">📋 Written by <b>${esc(dname(od) || 'another doctor')}</b>${od.spec ? ' · ' + esc(od.spec) : ''} on ${esc(fdate(x.date))}${x.time ? ' ' + esc(x.time) : ''}. <span class="mute">Read only: only ${esc(short(od) || 'that doctor')} can change these notes.</span></div>` : ''}<div class="split"><div class="card"><h2>Visit ${num} · ${fdate(x.date)}${od ? ` <small class="mute" style="font-family:Inter;font-weight:400">· ${esc(dname(od))}</small>` : ''}</h2>
   <div class="soap"><b>S</b><div>${br(x.s) || '–'}</div></div><div class="soap"><b>O</b><div><div class="vmini" style="margin-bottom:4px">${vmini(x.vitals)}</div>${br(x.o) || '–'}</div></div><div class="soap"><b>A</b><div><b>${br(x.a) || '–'}</b></div></div><div class="soap"><b>P</b><div>${autoPlan(x) ? `<pre class="autoplan">${esc(autoPlan(x))}</pre>` : ''}${br(x.p) || (autoPlan(x) ? '' : '–')}</div></div>
   ${(x.labs || []).length || x.labOther ? `<div class="sec">LAB &amp; IMAGING REQUESTED</div><div>${esc((x.labs || []).concat(x.labOther ? [x.labOther] : []).join(', '))}</div>` : ''}
   ${(x.mc || {}).rem ? `<div class="sec">MEDICAL CERTIFICATE</div><div>${br(x.mc.rem)}</div>` : ''}
-  <div class="acts" style="margin-top:14px">${(x.rx || []).some(r => r.g) ? `<button class="btn" data-act="copy-from" data-vid="${x.id}">Copy these meds to today</button>` : ''}${['rx', 'lab', 'mc'].filter(k => k === 'rx' ? (x.rx || []).some(r => r.g) : k === 'lab' ? (x.labs || []).length || x.labOther : (x.mc || {}).rem).map(k => `<button class="btn" data-act="reprint-old" data-kind="${k}" data-vid="${x.id}">Reprint ${KIND[k].toLowerCase()}</button>`).join('')}</div></div>
-  <div class="card"><h2>Prescription</h2><div class="prev">${sheetHtml(sheetData('rx', x, S.visit), 'A5')}</div></div></div>`;
+  <div class="acts" style="margin-top:14px">${(x.rx || []).some(r => r.g) ? `<button class="btn" data-act="copy-from" data-vid="${x.id}">Copy these meds to today</button>` : ''}${od ? '' : ['rx', 'lab', 'mc'].filter(k => k === 'rx' ? (x.rx || []).some(r => r.g) : k === 'lab' ? (x.labs || []).length || x.labOther : (x.mc || {}).rem).map(k => `<button class="btn" data-act="reprint-old" data-kind="${k}" data-vid="${x.id}">Reprint ${KIND[k].toLowerCase()}</button>`).join('')}</div></div>
+  <div class="card"><h2>Prescription${od ? ' <small class="mute" style="font-family:Inter;font-weight:400">by ' + esc(dname(od)) + '</small>' : ''}</h2><div class="prev">${sheetsHtml(sheetData('rx', x, S.visit, od || undefined), 'A5')}</div></div></div>`;
 }
 const PDF_ICON = '<svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 2h26l10 10v38a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#f3efee" stroke="#a3001e" stroke-width="2"/><text x="22" y="38" font-size="11" font-family="Arial" font-weight="700" text-anchor="middle" fill="#a3001e">PDF</text></svg>';
 const TXT_ICON = '<svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 2h26l10 10v38a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#eef3fd" stroke="#1c2e5a" stroke-width="2"/><path d="M9 22h24M9 29h24M9 36h16" stroke="#1c2e5a" stroke-width="2.4"/></svg>';
@@ -1492,10 +1526,10 @@ function qeSheet(q) {   /* the sheet as typed in the Edit window (not saved yet)
   if (q.kind !== 'ape' && S.qe) sh.adj = { m: S.qe.m, n: S.qe.n };
   return sh;
 }
-function qeDraw(q) { const b = $('#qePrev'); if (!b) return; b.innerHTML = sheetHtml(qeSheet(q), qeSize(q)); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }
+function qeDraw(q) { const b = $('#qePrev'); if (!b) return; b.innerHTML = sheetsHtml(qeSheet(q), qeSize(q)); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }
 function drawPv() {
   modal(`<div class="head" style="margin-bottom:12px"><h2>${KIND[pv.D.kind]} · ${esc(pv.D.patient.name)}</h2><div class="acts">${pv.D.kind === 'ape' ? '<span class="chip">A4</span>' : `<select id="pvsize" style="width:auto" aria-label="Paper size"><option${pv.size === 'A5' ? ' selected' : ''}>A5</option><option${pv.size === 'A4' ? ' selected' : ''}>A4</option></select>`}<button class="btn pri" data-act="do-print">Print</button><button class="btn" data-act="pv-pdf">⬇ PDF</button><button class="btn" data-act="close">Close</button></div></div>
-  <div class="prev">${sheetHtml(pv.D, pv.size)}</div><small class="mute">In the printer dialog choose paper ${pv.size} and turn off "Headers and footers".</small>`);
+  <div class="prev">${sheetsHtml(pv.D, pv.size)}</div><small class="mute">In the printer dialog choose paper ${pv.size} and turn off "Headers and footers".</small>`);
 }
 function vitalsForm(v) { return `<h2>Vital signs · ${esc(v.pname)}</h2><div class="vit" style="margin:14px 0">${VIT.map(([k, l, ph]) => `<label class="f">${l}<input id="vf_${k}" value="${esc((v.vitals || {})[k])}" placeholder="${ph}" inputmode="decimal"></label>`).join('')}</div><div class="acts"><button class="btn pri" data-act="save-vitals" data-vid="${v.id}">Save</button><button class="btn" data-act="close">Cancel</button></div>`; }
 
@@ -1548,10 +1582,11 @@ async function openVisit(vid) {
     if (n.void) { delete n.void; delete n.voidAt; }   /* reopened, then seen after all */
     S.note = n;
     if (v.status === 'waiting' && v.doctorId === S.me.id) { v.status = 'in'; db.set('visits', vid, { status: 'in' }).catch(fail); }
-    const h0 = await db.find('notes', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]]).catch(() => []);
+    /* shared chart: every doctor reads all past notes of this patient (read-only); only the writer can change a note */
+    const h0 = await db.find('notes', [['pid', '==', v.pid]]).catch(() => db.find('notes', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]]).catch(() => []));
     /* also earlier visits saved under the same H number on another copy of the patient record */
-    const h1 = v.pno ? await db.find('notes', [['doctorId', '==', S.me.id], ['pno', '==', v.pno]]).catch(() => []) : [];
-    const seenN = new Set(), h = h0.concat(h1).filter(x => (!x.void || x.id === vid) && !seenN.has(x.id) && seenN.add(x.id));
+    const h1 = v.pno ? await db.find('notes', [['pno', '==', v.pno]]).catch(() => db.find('notes', [['doctorId', '==', S.me.id], ['pno', '==', v.pno]]).catch(() => [])) : [];
+    const seenN = new Set(), h = h0.concat(h1).filter(x => !x.rxonly && (!x.void || x.id === vid) && (x.id === vid || x.doctorId === S.me.id || x.s || x.a || x.o || (x.rx || []).some(r => r.g) || (x.labs || []).length) && !seenN.has(x.id) && seenN.add(x.id));
     S.hist = mergeHist(h);
     S.labQ = null; sub('labq', db.watch('queue', [['visitId', '==', vid], ['kind', '==', 'lab']], l => { S.labQ = l.find(x => x.labRef) || l[0] || null; const el = $('#labHHstate'); if (el) el.innerHTML = labHHState(); }, () => {}));
     sub('scans', db.watch('scans', [['doctorId', '==', S.me.id], ['pid', '==', v.pid]], l => { S.scans = l; if (S.view === 'consult' && S.tab === 'scan' && !S.hv) render(); }, () => {}));
@@ -1693,7 +1728,7 @@ async function viewScan(sid) {
   } catch (e) { const b = $('#scanBody'); if (b) b.outerHTML = `<div class="note">${esc(errText(e))}</div>`; }
 }
 let pvT;
-function refreshPrev() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; if (b.dataset.demo) { app.innerHTML = V.rxset(); after(); return; } b.innerHTML = sheetHtml(sheetData(b.dataset.k, S.note, S.visit), b.dataset.k === 'ape' ? 'A4' : 'A5'); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }, 250); }
+function refreshPrev() { clearTimeout(pvT); pvT = setTimeout(() => { const b = $('#livePrev'); if (!b) return; if (b.dataset.demo) { app.innerHTML = V.rxset(); after(); return; } b.innerHTML = sheetsHtml(sheetData(b.dataset.k, S.note, S.visit), b.dataset.k === 'ape' ? 'A4' : 'A5'); b.querySelectorAll('.sheet.ape').forEach(fitApe); fit(b); }, 250); }
 async function addStaff() {
   const name = $('#nsName').value.trim(), titles = ($('#nsRole').value === 'doctor' && $('#nsTitles') ? $('#nsTitles').value.trim() : ''), pin = $('#nsPw').value.trim(), role = $('#nsRole').value, noLogin = $('#nsLogin').value === 'none';
   if (!name) return toast('Type the name');
@@ -1925,7 +1960,7 @@ document.addEventListener('click', e => {
       <div class="note" style="margin-top:8px">Long names wrap by themselves. Use these if the printer still cuts something.</div>`}
       <div class="acts" style="margin-top:14px"><button class="btn pri" data-act="q-edit-save" data-qid="${q.id}">Save</button><button class="btn" data-act="qe-pdf" data-qid="${q.id}">⬇ Download PDF</button><button class="btn" data-act="close">Cancel</button></div>
       <small class="mute">PDF: open it in any PDF app to choose the printer, paper size or “Fit to page”, or send it by email or Messenger.</small></div>
-      <div class="qepv"><b>Preview</b><div class="prev" id="qePrev">${sheetHtml(qeSheet(q), qeSize(q))}</div></div></div>`);
+      <div class="qepv"><b>Preview</b><div class="prev" id="qePrev">${sheetsHtml(qeSheet(q), qeSize(q))}</div></div></div>`);
       $('#mbox').oninput = () => qeDraw(q); break; }
     case 'qe-m': case 'qe-n': { if (!S.qe) break; S.qe[t.dataset.act.slice(3)] = t.dataset.v; t.parentNode.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === t); b.setAttribute('aria-pressed', b === t); }); const q = S.qNew.concat(S.qDay).find(x => x.id === S.qe.qid); if (q) qeDraw(q); break; }
     case 'qe-pdf': { const q = S.qNew.concat(S.qDay).find(x => x.id === t.dataset.qid); if (!q) break; t.disabled = true; const l0 = t.textContent; t.textContent = 'Making PDF…';
@@ -1947,7 +1982,7 @@ document.addEventListener('click', e => {
       db.get('certs', no).then(x => { out.innerHTML = x ? `<div class="okn"><b>Genuine.</b> Issued to <b>${esc(x.pname)}</b> (${esc(x.pno)}) on ${esc(fdate(x.date))} by ${esc(x.doctor)}.${x.rec ? '<br>Recommendation: ' + esc(x.rec) : ''}${x.purpose ? '<br>Purpose: ' + esc(x.purpose) : ''}<br><small>Compare these with the paper. Any difference means it was altered.</small></div>` : '<div class="alert">No certificate with this number was issued by HappyHearts.</div>'; }).catch(fail); break; }
     case 'do-print': {
       const fs = (($('#mbox .sheet.ape') || {}).style || {}).fontSize || '';
-      $('#printRoot').innerHTML = sheetHtml(pv.D, pv.size); $('#pageStyle').textContent = `@page{size:${pv.size};margin:0}`;
+      $('#printRoot').innerHTML = sheetsHtml(pv.D, pv.size); $('#pageStyle').textContent = `@page{size:${pv.size};margin:0}`;
       if (fs) $('#printRoot .sheet').style.fontSize = fs;
       if (pv.qid) { const q = S.qNew.concat(S.qDay).find(x => x.id === pv.qid); db.set('queue', pv.qid, { status: 'printed', prints: ((q && q.prints) || 0) + 1, printedAt: stamp(), printedBy: S.me.name, day: today() }).catch(fail); }
       closeModal(); setTimeout(() => { try { window.print(); } catch (x) {} }, 50); break; }
